@@ -1365,7 +1365,7 @@ pub fn position_beside(frame: &Path) -> Option<exif::Position> {
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .push((frame.to_path_buf(), std::thread::current().id()));
-    let shared = || match short_of(frame, false) {
+    let shared = || match short_of(frame, false, greycard_edit::XmpNaming::Auto) {
         Short::Shared(short, others) if raw_and_its_jpegs(frame, &others) => Some(short),
         _ => None,
     };
@@ -2424,8 +2424,12 @@ pub fn long_path(frame: &Path) -> PathBuf {
 ///
 /// The folder is only read when the answer can matter: when the
 /// short name is already there, or when a file is about to be made.
-fn owned(frame: &Path, making: bool) -> (PathBuf, Option<PathBuf>) {
-    let short = match short_of(frame, making) {
+fn owned(
+    frame: &Path,
+    making: bool,
+    naming: greycard_edit::XmpNaming,
+) -> (PathBuf, Option<PathBuf>) {
+    let short = match short_of(frame, making, naming) {
         Short::Ours(p) => Some(p),
         Short::Shared(..) | Short::Unasked | Short::Theirs => None,
     };
@@ -2447,13 +2451,25 @@ enum Short {
     Theirs,
 }
 
-fn short_of(frame: &Path, making: bool) -> Short {
+fn short_of(frame: &Path, making: bool, naming: greycard_edit::XmpNaming) -> Short {
     if greycard_core::decode::always_yields(frame) {
         return Short::Theirs;
     }
     let short = short_path(frame);
     if !making && !short.exists() {
         return Short::Unasked;
+    }
+    // A forced naming skips the stem-sharers scan: ForceShort claims
+    // the short name whatever else is in the folder, ForceLong never
+    // does. Auto is today's behavior.
+    match naming {
+        greycard_edit::XmpNaming::ForceLong => {
+            return Short::Shared(short, Vec::new());
+        }
+        greycard_edit::XmpNaming::ForceShort => {
+            return Short::Ours(short);
+        }
+        greycard_edit::XmpNaming::Auto => {}
     }
     match stem_sharers(frame) {
         None => Short::Theirs,
@@ -2491,7 +2507,7 @@ fn newest(all: Vec<PathBuf>) -> Option<PathBuf> {
 /// name usually, both when a folder has been through both tools.
 /// What a frame takes with it when it moves.
 pub fn paths_of(frame: &Path) -> Vec<PathBuf> {
-    let (long, short) = owned(frame, false);
+    let (long, short) = owned(frame, false, greycard_edit::XmpNaming::Auto);
     there(long, short)
 }
 
@@ -2542,7 +2558,7 @@ impl Shared {
 
 /// What [`Beside`] says is beside `frame`.
 pub fn beside(frame: &Path) -> Beside {
-    let (short, shared) = match short_of(frame, false) {
+    let (short, shared) = match short_of(frame, false, greycard_edit::XmpNaming::Auto) {
         Short::Ours(p) => (Some(p), None),
         Short::Shared(p, others) => (None, culled_for(frame, p, &others)),
         Short::Unasked | Short::Theirs => (None, None),
@@ -2648,13 +2664,23 @@ fn culled_only(doc: &roxmltree::Document<'_>, extension: &str) -> bool {
 /// None when `create` is false and there is nothing there: a frame
 /// with no meta to say never has an XMP made for it.
 pub fn write_path(frame: &Path, create: bool) -> Option<PathBuf> {
+    write_path_with_naming(frame, create, greycard_edit::XmpNaming::Auto)
+}
+
+/// [`write_path`] with the naming choice: the short name, the long
+/// name, or the automatic choice between them.
+pub fn write_path_with_naming(
+    frame: &Path,
+    create: bool,
+    naming: greycard_edit::XmpNaming,
+) -> Option<PathBuf> {
     if let Some(there) = path_of(frame) {
         return Some(there);
     }
     if !create {
         return None;
     }
-    let (long, short) = owned(frame, true);
+    let (long, short) = owned(frame, true, naming);
     Some(short.unwrap_or(long))
 }
 
@@ -3244,7 +3270,17 @@ pub fn gps_beside(frame: &Path) -> Option<Position> {
 /// The capture time's dates are left as the file has them: see
 /// [`save_dated`].
 pub fn save(frame: &Path, meta: &Meta, turn: Option<Turn>) -> Result<Option<Adopted>> {
-    save_dated(frame, meta, turn, || None, None)
+    save_with_naming(frame, meta, turn, greycard_edit::XmpNaming::Auto)
+}
+
+/// [`save`] with the naming choice for a new sidecar.
+pub fn save_with_naming(
+    frame: &Path,
+    meta: &Meta,
+    turn: Option<Turn>,
+    naming: greycard_edit::XmpNaming,
+) -> Result<Option<Adopted>> {
+    save_dated_with_naming(frame, meta, turn, || None, None, naming)
 }
 
 /// [`save`] knowing when the frame was taken (`taken` gives the
@@ -3263,7 +3299,26 @@ pub fn save_dated(
     taken: impl FnOnce() -> Option<String>,
     had: Option<&Adopted>,
 ) -> Result<Option<Adopted>> {
-    let Some(staged) = stage(frame, meta, turn, taken, had, None, |_, _| Ok(None))? else {
+    save_dated_with_naming(
+        frame,
+        meta,
+        turn,
+        taken,
+        had,
+        greycard_edit::XmpNaming::Auto,
+    )
+}
+
+/// [`save_dated`] with the naming choice for a new sidecar.
+pub fn save_dated_with_naming(
+    frame: &Path,
+    meta: &Meta,
+    turn: Option<Turn>,
+    taken: impl FnOnce() -> Option<String>,
+    had: Option<&Adopted>,
+    naming: greycard_edit::XmpNaming,
+) -> Result<Option<Adopted>> {
+    let Some(staged) = stage(frame, meta, turn, taken, had, None, naming, |_, _| Ok(None))? else {
         return Ok(None);
     };
     if let Some(file) = staged.file {
@@ -3283,10 +3338,33 @@ pub fn save_merged(
     had: Option<&Adopted>,
     base: Option<&Base>,
 ) -> Result<Option<(Adopted, Option<Taken>)>> {
+    save_merged_with_naming(
+        frame,
+        meta,
+        turn,
+        taken,
+        had,
+        base,
+        greycard_edit::XmpNaming::Auto,
+    )
+}
+
+/// [`save_merged`] with the naming choice for a new sidecar.
+pub fn save_merged_with_naming(
+    frame: &Path,
+    meta: &Meta,
+    turn: Option<Turn>,
+    taken: impl FnOnce() -> Option<String>,
+    had: Option<&Adopted>,
+    base: Option<&Base>,
+    naming: greycard_edit::XmpNaming,
+) -> Result<Option<(Adopted, Option<Taken>)>> {
     let taken = std::cell::LazyCell::new(taken);
     for _ in 0..=MET_AGAIN {
         let again = || (*taken).clone();
-        let Some(mut staged) = stage_merged(frame, meta, turn, again, had, base)? else {
+        let Some(mut staged) =
+            stage_merged_with_naming(frame, meta, turn, again, had, base, naming)?
+        else {
             return Ok(None);
         };
         let took = staged.took.take();
@@ -3322,10 +3400,38 @@ pub fn stage_merged(
     had: Option<&Adopted>,
     base: Option<&Base>,
 ) -> Result<Option<Staged>> {
+    stage_merged_with_naming(
+        frame,
+        meta,
+        turn,
+        taken,
+        had,
+        base,
+        greycard_edit::XmpNaming::Auto,
+    )
+}
+
+/// [`stage_merged`] with the naming choice for a new sidecar.
+pub fn stage_merged_with_naming(
+    frame: &Path,
+    meta: &Meta,
+    turn: Option<Turn>,
+    taken: impl FnOnce() -> Option<String>,
+    had: Option<&Adopted>,
+    base: Option<&Base>,
+    naming: greycard_edit::XmpNaming,
+) -> Result<Option<Staged>> {
     let base = Base::of(had, base).unwrap_or_default();
-    let staged = stage(frame, meta, turn, taken, had, Some(&base), |path, bytes| {
-        met(path, bytes, meta, turn, had, &base)
-    })?;
+    let staged = stage(
+        frame,
+        meta,
+        turn,
+        taken,
+        had,
+        Some(&base),
+        naming,
+        |path, bytes| met(path, bytes, meta, turn, had, &base),
+    )?;
     UNWRITTEN
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -3481,6 +3587,7 @@ fn as_utf8(bytes: &[u8]) -> Result<&str> {
 /// The XMP beside `frame` staged with `meta`, or with what `met` makes
 /// of it and the file there; `base` as [`stage_merged`] has it, for the
 /// label and for a turn there that is not taken.
+#[allow(clippy::too_many_arguments)]
 fn stage(
     frame: &Path,
     meta: &Meta,
@@ -3488,10 +3595,11 @@ fn stage(
     taken: impl FnOnce() -> Option<String>,
     had: Option<&Adopted>,
     base: Option<&Base>,
+    naming: greycard_edit::XmpNaming,
     met: impl FnOnce(&Path, &[u8]) -> Result<Option<Taken>>,
 ) -> Result<Option<Staged>> {
     let says_something = !meta.is_empty() || turn.is_some_and(|t| t.quarters != 0);
-    let Some(path) = write_path(frame, says_something) else {
+    let Some(path) = write_path_with_naming(frame, says_something, naming) else {
         return Ok(None);
     };
     let existing = match greycard_core::fs::read_regular(&path, WRITE_MOST) {
@@ -4951,6 +5059,71 @@ mod tests {
         assert_eq!(paths_of(&frame), Vec::<PathBuf>::new());
         assert_eq!(path_of(&frame), None);
         assert_eq!(write_path(&frame, true), Some(short_path(&frame)));
+    }
+
+    /// The naming choice: ForceShort claims the short name even when
+    /// another picture shares the stem; ForceLong takes the long name
+    /// even when the stem is bare. Auto is today's behavior.
+    #[test]
+    fn the_naming_choice_overrides_the_automatic_one() {
+        use greycard_edit::XmpNaming;
+
+        // A raw with a JPEG of its stem: Auto gives the long name,
+        // ForceShort claims the short one.
+        let dir = tempdir("naming-short");
+        let raw = dir.join("IMG_0001.CR3");
+        std::fs::write(&raw, b"raw").unwrap();
+        std::fs::write(dir.join("IMG_0001.JPG"), b"jpeg").unwrap();
+
+        assert_eq!(
+            write_path_with_naming(&raw, true, XmpNaming::Auto),
+            Some(long_path(&raw)),
+            "Auto: shared stem takes the long name"
+        );
+        assert_eq!(
+            write_path_with_naming(&raw, true, XmpNaming::ForceShort),
+            Some(short_path(&raw)),
+            "ForceShort: the short name even when shared"
+        );
+        assert_eq!(
+            write_path_with_naming(&raw, true, XmpNaming::ForceLong),
+            Some(long_path(&raw)),
+            "ForceLong: the long name"
+        );
+
+        // A raw alone in its folder: Auto gives the short name,
+        // ForceLong takes the long one.
+        let alone_dir = tempdir("naming-long");
+        let alone = alone_dir.join("IMG_0002.CR3");
+        std::fs::write(&alone, b"raw").unwrap();
+
+        assert_eq!(
+            write_path_with_naming(&alone, true, XmpNaming::Auto),
+            Some(short_path(&alone)),
+            "Auto: bare stem takes the short name"
+        );
+        assert_eq!(
+            write_path_with_naming(&alone, true, XmpNaming::ForceShort),
+            Some(short_path(&alone)),
+            "ForceShort: the short name"
+        );
+        assert_eq!(
+            write_path_with_naming(&alone, true, XmpNaming::ForceLong),
+            Some(long_path(&alone)),
+            "ForceLong: the long name even when bare"
+        );
+
+        // A sidecar already on disk keeps its name whatever the setting.
+        let existing_dir = tempdir("naming-existing");
+        let existing = existing_dir.join("IMG_0003.CR3");
+        std::fs::write(&existing, b"raw").unwrap();
+        std::fs::write(short_path(&existing), THEIRS).unwrap();
+
+        assert_eq!(
+            write_path_with_naming(&existing, true, XmpNaming::ForceLong),
+            Some(short_path(&existing)),
+            "an existing short sidecar keeps its name under ForceLong"
+        );
     }
 
     /// Another program's sidecar of a raw, by the short name: a rating,
