@@ -1059,20 +1059,29 @@ export component Viewport inherits Rectangle {
             // deltas added up, the direction turned back as a slider's
             // is under natural scrolling. The horizontal delta turns
             // the same way a slider's does, with the Shift that flips
-            // it (`slider.slint`).
+            // it (`slider.slint`). A click of a notch or more steps at
+            // once, as the slider's does; smaller deltas add up to a
+            // notch, and the accumulator starts over after a step.
             if (root.speed-held) {
                 let d = e.delta-y != 0
                     ? e.delta-y
                     : (e.modifiers.shift ? e.delta-x : -e.delta-x);
                 let dy = (SliderKeys.natural ? -d : d) / 1px;
+                // A wheel click: one event of a notch or more steps
+                // at once, the accumulator cleared, as the slider's
+                // fast path does.
+                if (abs(dy) >= 40) {
+                    self.speed-acc = 0;
+                    root.speed-stepped(dy > 0 ? 1 : -1);
+                    return accept;
+                }
                 if (self.speed-acc * dy < 0) {
                     self.speed-acc = 0;
                 }
                 self.speed-acc += dy;
-                if (abs(self.speed-acc) >= 60) {
-                    let steps = (self.speed-acc > 0 ? 1 : -1) * floor(abs(self.speed-acc) / 60);
-                    self.speed-acc -= steps * 60;
-                    root.speed-stepped(steps);
+                if (abs(self.speed-acc) >= 40) {
+                    root.speed-stepped(self.speed-acc > 0 ? 1 : -1);
+                    self.speed-acc = 0;
                 }
                 return accept;
             }
