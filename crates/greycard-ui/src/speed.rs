@@ -558,6 +558,20 @@ pub(crate) fn install(app: &App) {
         });
     }
     {
+        // An arrow key pressed during a hold, by its text and
+        // modifiers: the step it owes the held setting, read by the
+        // key's own name whatever modifier the hold's chord holds
+        // down. Up and Right step up, Down and Left down; any other
+        // key is no arrow.
+        app.on_speed_arrow(move |text, _ctrl, _shift, _alt, _meta| {
+            match crate::keys::name(&text, false, false, false, false).as_str() {
+                "Up" | "Right" => 1.0,
+                "Down" | "Left" => -1.0,
+                _ => 0.0,
+            }
+        });
+    }
+    {
         let app_weak = app.as_weak();
         app.on_speed_released(move || {
             if let Some(app) = app_weak.upgrade() {
