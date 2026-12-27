@@ -1362,11 +1362,9 @@ pub(crate) fn typed_into(text: &str, key: &str) -> String {
     }
 }
 
-/// A key's name, and whether a chord says Shift on it: a named key or
-/// a letter does; any other character carries its Shift already. A
-/// space is itself whatever is held, as Escape is (`compose`): a
-/// hold's own chord may hold Shift down (Speed Edit's defaults), and
-/// the Space that puts its value back is the same key under it.
+/// A key's name, and whether a chord says Shift on it: a named key,
+/// a space, or a letter does; any other character carries its Shift
+/// already.
 fn key_of(text: &str) -> Option<(String, bool)> {
     if let Some((_, n)) = named_keys()
         .into_iter()
@@ -1376,7 +1374,7 @@ fn key_of(text: &str) -> Option<(String, bool)> {
     }
     let mut chars = text.chars();
     match (chars.next(), chars.next()) {
-        (Some(' '), None) => Some(("Space".to_string(), false)),
+        (Some(' '), None) => Some(("Space".to_string(), true)),
         (Some(c), None) if c.is_ascii_alphabetic() => {
             Some((c.to_ascii_uppercase().to_string(), true))
         }
@@ -1387,8 +1385,7 @@ fn key_of(text: &str) -> Option<(String, bool)> {
 
 /// A chord's name from its parts: the key after whichever of Ctrl,
 /// Alt, Meta and Shift are held, in that order, Shift only where the
-/// key says it. Escape is "Esc" whatever is held, and Space is
-/// Space, a hold's own chord able to hold Shift down under it.
+/// key says it. Escape is "Esc" whatever is held.
 fn compose(key: &str, says_shift: bool, ctrl: bool, shift: bool, alt: bool, meta: bool) -> String {
     if key == "Esc" {
         return "Esc".to_string();
@@ -1414,9 +1411,8 @@ fn compose(key: &str, says_shift: bool, ctrl: bool, shift: bool, alt: bool, meta
 /// its Shift already (a "?" is Shift and "/", a "+" Shift and "=" on
 /// most boards) and does not say it again. Escape is "Esc" whatever is
 /// held: it closes a sheet or puts a tool down with a hand still on a
-/// modifier. Space is Space whatever is held the same way, its own
-/// name under a hold's Shift. Pure: the name whether or not anything
-/// binds it, empty for a modifier alone or a key no chord names.
+/// modifier. Pure: the name whether or not anything binds it, empty
+/// for a modifier alone or a key no chord names.
 pub(crate) fn name(text: &str, ctrl: bool, shift: bool, alt: bool, meta: bool) -> String {
     match key_of(text) {
         Some((key, says_shift)) => compose(&key, says_shift, ctrl, shift, alt, meta),

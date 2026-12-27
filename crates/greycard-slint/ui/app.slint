@@ -6321,8 +6321,9 @@ export component App inherits Window {
                 // arrives with the modifier in its chord: the arrows
                 // arrive as Shift's, and are the hold's steps there
                 // as anywhere, not the frame's own keys ("next
-                // frame, added to the selection"). Space and Esc
-                // arrive bare whatever is held.
+                // frame, added to the selection"). Space arrives as
+                // Shift+Space under the hold's Shift and puts the
+                // value back the same; Esc is Esc whatever is held.
                 if (chord == "Up" || chord == "Right"
                         || chord == "Shift+Up" || chord == "Shift+Right") {
                     root.speed-stepped(1);
@@ -6333,7 +6334,7 @@ export component App inherits Window {
                     root.speed-stepped(-1);
                     return accept;
                 }
-                if (chord == "Space") {
+                if (chord == "Space" || chord == "Shift+Space") {
                     if (!e.repeat) { root.speed-reset(); }
                     return accept;
                 }
@@ -6403,7 +6404,8 @@ export component App inherits Window {
             // neither running.
             if (root.speed-tap != "" && !e.repeat
                     && (chord == "Up" || chord == "Right" || chord == "Down"
-                        || chord == "Left" || chord == "Space" || chord == "Esc")) {
+                        || chord == "Left" || chord == "Space" || chord == "Shift+Space"
+                        || chord == "Esc")) {
                 if (chord == "Esc") {
                     root.speed-tap = "";
                     return accept;
