@@ -2027,7 +2027,7 @@ mod tests {
                 ],
                 export_preset: "Web".into(),
                 xmp_sidecars: true,
-                xmp_naming: greycard_edit::XmpNaming::Auto,
+                xmp_naming: greycard_edit::XmpNaming::ForceShort,
                 sidecars_in_folder: true,
                 jpegs_apart: true,
                 lens_on_new: false,

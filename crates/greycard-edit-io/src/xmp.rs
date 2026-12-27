@@ -2511,15 +2511,46 @@ fn short_of(frame: &Path, making: bool, naming: greycard_edit::XmpNaming) -> Sho
     if !making && !short.exists() {
         return Short::Unasked;
     }
-    // A forced naming skips the stem-sharers scan: ForceShort claims
-    // the short name whatever else is in the folder, ForceLong never
-    // does. Auto is today's behavior.
+    // Reading finds what is there: an existing short name is the
+    // frame's to read whatever the setting says, since the setting
+    // chooses only where a new sidecar is written. ForceShort additionally
+    // claims the short name for a raw that owns its stem's short names,
+    // so a rating changed in FastRawViewer is read back beside a JPEG.
+    if !making {
+        if naming == greycard_edit::XmpNaming::ForceShort
+            && greycard_core::decode::is_raw_path(frame)
+        {
+            return match stem_sharers(frame) {
+                None => Short::Theirs,
+                Some(_) => Short::Ours(short),
+            };
+        }
+        // Auto and ForceLong read an existing short name as the frame's
+        // own when no other picture shares the stem, as today.
+        return match stem_sharers(frame) {
+            None => Short::Theirs,
+            Some(others) if others.is_empty() => Short::Ours(short),
+            Some(others) => Short::Shared(short, others),
+        };
+    }
+    // Writing chooses the name: ForceLong never claims the short name.
+    // ForceShort claims it for a raw that owns its stem's short names —
+    // no other raw shares them — even beside a JPEG, which keeps its own
+    // long name. A raw beside another raw (`.RAF` and its `.DNG`) does
+    // not own them and keeps today's names. A non-raw (a JPEG) never
+    // claims the short name under ForceShort; it falls through to Auto.
     match naming {
         greycard_edit::XmpNaming::ForceLong => {
             return Short::Shared(short, Vec::new());
         }
         greycard_edit::XmpNaming::ForceShort => {
-            return Short::Ours(short);
+            if greycard_core::decode::is_raw_path(frame) {
+                return match stem_sharers(frame) {
+                    None => Short::Theirs,
+                    Some(_) => Short::Ours(short),
+                };
+            }
+            // Not a raw: fall through to Auto below.
         }
         greycard_edit::XmpNaming::Auto => {}
     }
@@ -2559,7 +2590,15 @@ fn newest(all: Vec<PathBuf>) -> Option<PathBuf> {
 /// name usually, both when a folder has been through both tools.
 /// What a frame takes with it when it moves.
 pub fn paths_of(frame: &Path) -> Vec<PathBuf> {
-    let (long, short) = owned(frame, false, greycard_edit::XmpNaming::Auto);
+    paths_of_with_naming(frame, greycard_edit::XmpNaming::Auto)
+}
+
+/// [`paths_of`] with the naming choice: under ForceShort a raw that
+/// owns its stem's short names reads `IMG.xmp` as its own even beside
+/// a JPEG, so a rating changed in FastRawViewer is read back and the
+/// sidecar goes with the raw when it moves.
+pub fn paths_of_with_naming(frame: &Path, naming: greycard_edit::XmpNaming) -> Vec<PathBuf> {
+    let (long, short) = owned(frame, false, naming);
     there(long, short)
 }
 
@@ -2570,7 +2609,12 @@ pub fn paths_of(frame: &Path) -> Vec<PathBuf> {
 /// A culling tool's shared `IMG.xmp` is not among them; [`beside`]
 /// finds it as well.
 pub fn path_of(frame: &Path) -> Option<PathBuf> {
-    newest(paths_of(frame))
+    path_of_with_naming(frame, greycard_edit::XmpNaming::Auto)
+}
+
+/// [`path_of`] with the naming choice; see [`paths_of_with_naming`].
+pub fn path_of_with_naming(frame: &Path, naming: greycard_edit::XmpNaming) -> Option<PathBuf> {
+    newest(paths_of_with_naming(frame, naming))
 }
 
 /// What is beside a frame to read: its own XMP ([`path_of`]), and a
@@ -2610,7 +2654,12 @@ impl Shared {
 
 /// What [`Beside`] says is beside `frame`.
 pub fn beside(frame: &Path) -> Beside {
-    let (short, shared) = match short_of(frame, false, greycard_edit::XmpNaming::Auto) {
+    beside_with_naming(frame, greycard_edit::XmpNaming::Auto)
+}
+
+/// [`beside`] with the naming choice; see [`paths_of_with_naming`].
+pub fn beside_with_naming(frame: &Path, naming: greycard_edit::XmpNaming) -> Beside {
+    let (short, shared) = match short_of(frame, false, naming) {
         Short::Ours(p) => (Some(p), None),
         Short::Shared(p, others) => (None, culled_for(frame, p, &others)),
         Short::Unasked | Short::Theirs => (None, None),
@@ -2726,7 +2775,7 @@ pub fn write_path_with_naming(
     create: bool,
     naming: greycard_edit::XmpNaming,
 ) -> Option<PathBuf> {
-    if let Some(there) = path_of(frame) {
+    if let Some(there) = path_of_with_naming(frame, naming) {
         return Some(there);
     }
     if !create {
@@ -2898,7 +2947,34 @@ pub fn adopt_said(
     shape: impl FnMut(u8) -> Option<f32>,
     say: bool,
 ) -> Adoption {
-    adopt_beside_said(&beside(frame), sidecar, camera, shape, say)
+    adopt_said_with_naming(
+        frame,
+        sidecar,
+        camera,
+        shape,
+        say,
+        greycard_edit::XmpNaming::Auto,
+    )
+}
+
+/// [`adopt_said`] with the naming choice: under ForceShort a raw reads
+/// its short `IMG.xmp` as its own even beside a JPEG, so a rating
+/// changed in FastRawViewer is taken back.
+pub fn adopt_said_with_naming(
+    frame: &Path,
+    sidecar: &mut greycard_edit::Sidecar,
+    camera: impl FnOnce() -> Option<Orientation>,
+    shape: impl FnMut(u8) -> Option<f32>,
+    say: bool,
+    naming: greycard_edit::XmpNaming,
+) -> Adoption {
+    adopt_beside_said(
+        &beside_with_naming(frame, naming),
+        sidecar,
+        camera,
+        shape,
+        say,
+    )
 }
 
 /// [`adopt`] from what [`beside`] found, for a caller that has it.
@@ -5224,19 +5300,21 @@ mod tests {
         assert_eq!(write_path(&frame, true), Some(short_path(&frame)));
     }
 
-    /// The naming choice: ForceShort claims the short name even when
-    /// another picture shares the stem; ForceLong takes the long name
-    /// even when the stem is bare. Auto is today's behavior.
+    /// The naming choice: ForceShort claims the short name for a raw
+    /// that owns its stem's short names, even beside a JPEG; the JPEG
+    /// keeps its long name. ForceLong takes the long name even when
+    /// the stem is bare. Auto is today's behavior.
     #[test]
     fn the_naming_choice_overrides_the_automatic_one() {
         use greycard_edit::XmpNaming;
 
         // A raw with a JPEG of its stem: Auto gives the long name,
-        // ForceShort claims the short one.
+        // ForceShort claims the short one for the raw only.
         let dir = tempdir("naming-short");
         let raw = dir.join("IMG_0001.CR3");
+        let jpeg = dir.join("IMG_0001.JPG");
         std::fs::write(&raw, b"raw").unwrap();
-        std::fs::write(dir.join("IMG_0001.JPG"), b"jpeg").unwrap();
+        std::fs::write(&jpeg, b"jpeg").unwrap();
 
         assert_eq!(
             write_path_with_naming(&raw, true, XmpNaming::Auto),
@@ -5246,12 +5324,36 @@ mod tests {
         assert_eq!(
             write_path_with_naming(&raw, true, XmpNaming::ForceShort),
             Some(short_path(&raw)),
-            "ForceShort: the short name even when shared"
+            "ForceShort: the raw claims the short name"
+        );
+        assert_eq!(
+            write_path_with_naming(&jpeg, true, XmpNaming::ForceShort),
+            Some(long_path(&jpeg)),
+            "ForceShort: the JPEG keeps its long name"
         );
         assert_eq!(
             write_path_with_naming(&raw, true, XmpNaming::ForceLong),
             Some(long_path(&raw)),
             "ForceLong: the long name"
+        );
+
+        // Two raws of one stem: ForceShort keeps today's names, since
+        // neither owns the short one.
+        let pair_dir = tempdir("naming-two-raws");
+        let raf = pair_dir.join("IMG_0004.RAF");
+        let dng = pair_dir.join("IMG_0004.DNG");
+        std::fs::write(&raf, b"raw").unwrap();
+        std::fs::write(&dng, b"raw").unwrap();
+
+        assert_eq!(
+            write_path_with_naming(&raf, true, XmpNaming::ForceShort),
+            Some(long_path(&raf)),
+            "ForceShort: two raws keep the long names"
+        );
+        assert_eq!(
+            write_path_with_naming(&dng, true, XmpNaming::ForceShort),
+            Some(long_path(&dng)),
+            "ForceShort: two raws keep the long names"
         );
 
         // A raw alone in its folder: Auto gives the short name,
@@ -5286,6 +5388,131 @@ mod tests {
             write_path_with_naming(&existing, true, XmpNaming::ForceLong),
             Some(short_path(&existing)),
             "an existing short sidecar keeps its name under ForceLong"
+        );
+    }
+
+    /// Under ForceShort a raw and its JPEG are rated apart: the raw
+    /// writes the short `IMG.xmp`, the JPEG its long `IMG.JPG.xmp`.
+    #[test]
+    fn force_short_rates_the_raw_and_its_jpeg_apart() {
+        use greycard_edit::XmpNaming;
+
+        let dir = tempdir("short-apart");
+        let raw = dir.join("IMG_0001.CR3");
+        let jpeg = dir.join("IMG_0001.JPG");
+        std::fs::write(&raw, b"raw").unwrap();
+        std::fs::write(&jpeg, b"jpeg").unwrap();
+
+        let mut raw_meta = Meta::default();
+        raw_meta.set_rating(5);
+        let mut jpeg_meta = Meta::default();
+        jpeg_meta.set_rating(1);
+
+        save_with_naming(&raw, &raw_meta, None, XmpNaming::ForceShort).unwrap();
+        save_with_naming(&jpeg, &jpeg_meta, None, XmpNaming::ForceShort).unwrap();
+
+        // The raw wrote the short name (IMG_0001.xmp); the JPEG wrote
+        // its long name (IMG_0001.JPG.xmp). They share no file.
+        assert!(short_path(&raw).exists(), "the raw took the short name");
+        assert!(long_path(&jpeg).exists(), "the JPEG kept its long name");
+        assert_eq!(
+            short_path(&raw),
+            short_path(&jpeg),
+            "both stem to the same short name"
+        );
+
+        let raw_packet = read(&std::fs::read_to_string(short_path(&raw)).unwrap()).unwrap();
+        let jpeg_packet = read(&std::fs::read_to_string(long_path(&jpeg)).unwrap()).unwrap();
+        assert_eq!(
+            raw_packet.meta.rating, 5,
+            "the raw's rating in the short name"
+        );
+        assert_eq!(
+            jpeg_packet.meta.rating, 1,
+            "the JPEG's rating in its long name"
+        );
+    }
+
+    /// Under ForceShort a rating changed in the short `IMG.xmp` (as
+    /// FastRawViewer writes it) is read back by a raw beside a JPEG.
+    #[test]
+    fn force_short_reads_a_changed_rating_back() {
+        use greycard_edit::XmpNaming;
+
+        let dir = tempdir("short-read-back");
+        let raw = dir.join("IMG_0001.CR3");
+        std::fs::write(&raw, b"raw").unwrap();
+        std::fs::write(dir.join("IMG_0001.JPG"), b"jpeg").unwrap();
+
+        // Greycard writes the short name under ForceShort.
+        let mut meta = Meta::default();
+        meta.set_rating(3);
+        save_with_naming(&raw, &meta, None, XmpNaming::ForceShort).unwrap();
+        assert!(short_path(&raw).exists());
+
+        // FastRawViewer changes the rating in the short name. A keyword
+        // marks the packet as greycard's own, not a culling tool's.
+        let mut changed_meta = Meta::default();
+        changed_meta.set_rating(5);
+        changed_meta.set_keywords(vec!["harbor".to_string()]);
+        std::fs::write(short_path(&raw), fresh(&changed_meta, None)).unwrap();
+
+        // Reading back under ForceShort takes the changed rating; under
+        // Auto the short name is not the raw's own beside a JPEG.
+        let mut sidecar = greycard_edit::Sidecar::default();
+        adopt_said_with_naming(
+            &raw,
+            &mut sidecar,
+            || None,
+            |_| None,
+            false,
+            XmpNaming::ForceShort,
+        );
+        assert_eq!(
+            sidecar.meta.rating, 5,
+            "ForceShort reads the changed rating back"
+        );
+
+        let mut auto_sidecar = greycard_edit::Sidecar::default();
+        adopt_said_with_naming(
+            &raw,
+            &mut auto_sidecar,
+            || None,
+            |_| None,
+            false,
+            XmpNaming::Auto,
+        );
+        assert_eq!(
+            auto_sidecar.meta.rating, 0,
+            "Auto does not see the short name as the raw's own beside a JPEG"
+        );
+    }
+
+    /// Under ForceShort the short `IMG.xmp` goes with the raw when it
+    /// moves: `paths_of` names it among the raw's own files.
+    #[test]
+    fn force_short_paths_of_includes_the_short_name() {
+        use greycard_edit::XmpNaming;
+
+        let dir = tempdir("short-paths");
+        let raw = dir.join("IMG_0001.CR3");
+        std::fs::write(&raw, b"raw").unwrap();
+        std::fs::write(dir.join("IMG_0001.JPG"), b"jpeg").unwrap();
+
+        let mut meta = Meta::default();
+        meta.set_rating(4);
+        save_with_naming(&raw, &meta, None, XmpNaming::ForceShort).unwrap();
+
+        let paths = paths_of_with_naming(&raw, XmpNaming::ForceShort);
+        assert!(
+            paths.contains(&short_path(&raw)),
+            "ForceShort: the short name goes with the raw"
+        );
+
+        let auto_paths = paths_of_with_naming(&raw, XmpNaming::Auto);
+        assert!(
+            !auto_paths.contains(&short_path(&raw)),
+            "Auto: the short name is not the raw's own beside a JPEG"
         );
     }
 
