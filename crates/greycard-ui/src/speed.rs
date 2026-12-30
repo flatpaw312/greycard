@@ -623,6 +623,16 @@ pub(crate) fn install(app: &App) {
         });
     }
     {
+        // A key's own name during a hold, by its text: the name
+        // whatever modifier the hold's chord holds down, so a key
+        // the table does not bind — Shift+Space under the hold's
+        // Shift — still reaches the hold. Empty for a modifier
+        // alone or a key no name covers.
+        app.on_speed_key_name(move |text| {
+            crate::keys::name(&text, false, false, false, false).into()
+        });
+    }
+    {
         let app_weak = app.as_weak();
         app.on_speed_released(move || {
             if let Some(app) = app_weak.upgrade() {

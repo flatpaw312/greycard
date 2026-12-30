@@ -4977,6 +4977,12 @@ export component App inherits Window {
     // which reads the key's own name whatever modifier the hold's
     // chord holds down.
     callback speed-arrow(string, bool, bool, bool, bool) -> float;
+    // A key's own name during a hold, by its text: "Space", "Esc",
+    // or the key's name whatever modifier the hold's chord holds
+    // down, "" for a modifier alone. Asked of `speed.rs` so a key
+    // the table does not bind — Shift+Space under the hold's Shift —
+    // still reaches the hold.
+    callback speed-key-name(string) -> string;
     // A key's release, asked of `speed.rs` with the chord the key
     // table names for it, its text, and Shift: is it the hold's own
     // key let go, or Shift let go from under it first?
@@ -6312,7 +6318,11 @@ export component App inherits Window {
             if (root.sheet-tab(e)) { return reject; }
             let chord = root.key-chord(e.text, e.modifiers.control, e.modifiers.shift,
                 e.modifiers.alt, e.modifiers.meta);
-            if (chord == "") { return reject; }
+            // Empty for a key the table does not bind. During a
+            // hold, though, the hold reads the key's own name
+            // (`speed-arrow`, `speed-key-name`), so an unbound key —
+            // Shift+Space under the hold's Shift — still reaches it.
+            if (chord == "" && root.speed-held == "") { return reject; }
             // Speed Edit (issue 375): a key held turns the wheel, a
             // drag, or the arrows into the setting it names, the
             // window's Develop view alone, with nothing else in hand,
@@ -6328,20 +6338,23 @@ export component App inherits Window {
                 // step whatever modifier they arrive under, read by
                 // their key's own name (`speed-arrow`), not the
                 // frame's own keys ("next frame, added to the
-                // selection"). Space arrives as Shift+Space under
-                // the hold's Shift and puts the value back the same;
-                // Esc is Esc whatever is held.
+                // selection"). Space and Esc are read by their key's
+                // own name too (`speed-key-name`): Shift+Space under
+                // the hold's Shift is bound to nothing, so the
+                // resolved chord would be empty and the press would
+                // never reach the hold.
                 let arrow = root.speed-arrow(e.text, e.modifiers.control,
                     e.modifiers.shift, e.modifiers.alt, e.modifiers.meta);
                 if (arrow != 0) {
                     root.speed-stepped(arrow);
                     return accept;
                 }
-                if (chord == "Space" || chord == "Shift+Space") {
+                let key-name = root.speed-key-name(e.text);
+                if (key-name == "Space") {
                     if (!e.repeat) { root.speed-reset(); }
                     return accept;
                 }
-                if (chord == "Esc") {
+                if (key-name == "Esc") {
                     if (!e.repeat) {
                         root.speed-held = "";
                         root.speed-canceled();
@@ -6356,6 +6369,8 @@ export component App inherits Window {
                     return accept;
                 }
             }
+            // Past the hold, an unbound key is nobody's.
+            if (chord == "") { return reject; }
             // A chord of the settings', wherever it is rebound, in
             // the Develop view alone, with nothing else in hand. One
             // hold at a time: another of them pressed while one is on
@@ -6407,10 +6422,11 @@ export component App inherits Window {
             // neither running.
             let tap-arrow = root.speed-arrow(e.text, e.modifiers.control,
                 e.modifiers.shift, e.modifiers.alt, e.modifiers.meta);
+            let tap-key-name = root.speed-key-name(e.text);
             if (root.speed-tap != "" && !e.repeat
-                    && (tap-arrow != 0 || chord == "Space" || chord == "Shift+Space"
-                        || chord == "Esc")) {
-                if (chord == "Esc") {
+                    && (tap-arrow != 0 || tap-key-name == "Space"
+                        || tap-key-name == "Esc")) {
+                if (tap-key-name == "Esc") {
                     root.speed-tap = "";
                     return accept;
                 }

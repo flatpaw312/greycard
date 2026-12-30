@@ -28,6 +28,41 @@ fn arm(app: &App, chord: &str) -> bool {
     )
 }
 
+/// Arm the hold by pressing its key through the window's own key
+/// handler, as a user's press would: the modifier keys down, the key
+/// down, and the handler arms the hold. Returns whether it armed.
+/// The key is let go with `release_hold`.
+fn press_hold(app: &App, chord: &str) -> bool {
+    let shift = slint::SharedString::from(Key::Shift);
+    let (key, has_shift) = match chord.rsplit_once('+') {
+        Some((_, k)) => (k.to_lowercase(), true),
+        None => (chord.to_lowercase(), false),
+    };
+    if has_shift {
+        app.window()
+            .dispatch_event(WindowEvent::KeyPressed { text: shift.clone() });
+    }
+    app.window()
+        .dispatch_event(WindowEvent::KeyPressed { text: key.into() });
+    app.get_speed_held().as_str() == chord
+}
+
+/// Let the hold's key go through the window's key handler, ending
+/// the hold as a user's release would.
+fn release_hold(app: &App, chord: &str) {
+    let shift = slint::SharedString::from(Key::Shift);
+    let (key, has_shift) = match chord.rsplit_once('+') {
+        Some((_, k)) => (k.to_lowercase(), true),
+        None => (chord.to_lowercase(), false),
+    };
+    app.window()
+        .dispatch_event(WindowEvent::KeyReleased { text: key.into() });
+    if has_shift {
+        app.window()
+            .dispatch_event(WindowEvent::KeyReleased { text: shift.clone() });
+    }
+}
+
 /// A window whose folder is a picture that is not a raw (a JPEG, a
 /// TIFF): the white balance is an offset from the picture's own
 /// white, its range the picture's (`color.slint`).
@@ -73,6 +108,44 @@ fn a_held_key_moves_the_setting_and_the_release_ends_the_hold() {
         "the release lets the slider's hold go"
     );
     assert!(near(app.get_exposure(), -0.05), "and the value stands");
+}
+
+/// The hold armed by a real press of its key through the window's
+/// key handler, stepped by a real arrow press, and ended by the
+/// key's real release — the whole path a user's hand takes.
+#[test]
+fn a_real_key_press_arms_steps_and_releases_the_hold() {
+    let app = crate::testing::window(1);
+    install(&app);
+    assert!(
+        press_hold(&app, "Shift+Q"),
+        "the key press arms the hold through the key handler"
+    );
+    assert!(
+        app.global::<crate::SliderHold>().get_held(),
+        "the hold is a slider's"
+    );
+    assert!(near(app.get_exposure(), 0.0));
+
+    // A real arrow press steps the held setting. Shift stays held
+    // from the hold's chord throughout.
+    app.window().dispatch_event(WindowEvent::KeyPressed {
+        text: Key::RightArrow.into(),
+    });
+    app.window().dispatch_event(WindowEvent::KeyReleased {
+        text: Key::RightArrow.into(),
+    });
+    assert!(
+        near(app.get_exposure(), 0.05),
+        "the arrow steps the held setting"
+    );
+
+    release_hold(&app, "Shift+Q");
+    assert!(
+        !app.global::<crate::SliderHold>().get_held(),
+        "the key's release ends the hold"
+    );
+    assert!(near(app.get_exposure(), 0.05), "and the value stands");
 }
 
 /// The steps stop at the slider's range, as the panel's own does.
@@ -121,6 +194,32 @@ fn space_puts_the_value_back_to_its_default() {
     app.invoke_speed_released();
 }
 
+/// Space pressed as a real key during a real-key hold puts the value
+/// back, as the slider's own reset does.
+#[test]
+fn a_real_space_press_puts_the_value_back() {
+    let app = crate::testing::window(1);
+    install(&app);
+    assert!(press_hold(&app, "Shift+W"), "the key press arms the hold");
+    app.invoke_speed_stepped(3.0);
+    assert!(near(app.get_contrast(), 1.06));
+
+    // A real Space press resets the value. Shift is already held
+    // from the hold's chord; the hold reads the key's own name, so
+    // Space reaches it whatever the resolved chord is.
+    app.window()
+        .dispatch_event(WindowEvent::KeyPressed { text: " ".into() });
+    app.window()
+        .dispatch_event(WindowEvent::KeyReleased { text: " ".into() });
+    slint::platform::update_timers_and_animations();
+    assert!(
+        near(app.get_contrast(), 1.0),
+        "the real Space press puts the value back"
+    );
+
+    release_hold(&app, "Shift+W");
+}
+
 /// Esc lets the change go: the value returns to what it was when the
 /// key went down.
 #[test]
@@ -133,6 +232,34 @@ fn esc_returns_what_the_hold_started_with() {
     assert!(near(app.get_saturation(), 0.23));
     app.invoke_speed_canceled();
     assert!(near(app.get_saturation(), 0.2), "back where it was");
+    assert!(
+        !app.global::<crate::SliderHold>().get_held(),
+        "and the hold ended"
+    );
+}
+
+/// Esc pressed as a real key during a real-key hold lets the change
+/// go, as the slider's own cancel does.
+#[test]
+fn a_real_esc_press_lets_the_change_go() {
+    let app = crate::testing::window(1);
+    install(&app);
+    app.set_saturation(0.2);
+    assert!(press_hold(&app, "Shift+R"), "the key press arms the hold");
+    app.invoke_speed_stepped(3.0);
+    assert!(near(app.get_saturation(), 0.23));
+
+    // A real Esc press cancels the hold.
+    app.window().dispatch_event(WindowEvent::KeyPressed {
+        text: Key::Escape.into(),
+    });
+    app.window().dispatch_event(WindowEvent::KeyReleased {
+        text: Key::Escape.into(),
+    });
+    assert!(
+        near(app.get_saturation(), 0.2),
+        "the real Esc press returns the value"
+    );
     assert!(
         !app.global::<crate::SliderHold>().get_held(),
         "and the hold ended"
