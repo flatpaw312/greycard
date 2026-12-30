@@ -539,6 +539,20 @@ pub(crate) fn install_wait(app: &App, state: &Rc<Shared>) {
 /// one too.
 pub(crate) fn install(app: &App) {
     {
+        // The SpeedEditSettings global's format callbacks, answered
+        // with the same functions the hold's status line uses, so
+        // the sliders and the hold write the value the same way.
+        let settings = app.global::<crate::SpeedEditSettings>();
+        settings.on_format_ev(|v| format_ev(v).into());
+        settings.on_format_ratio(|v| format_ratio(v).into());
+        settings.on_format_percent(|v| format_percent(v).into());
+        settings.on_format_percent_plain(|v| format_percent_plain(v).into());
+        settings.on_format_kelvin(|v| format_kelvin(v).into());
+        settings.on_format_mired(|v| format_mired(v).into());
+        settings.on_format_thousandths(|v| format_thousandths(v).into());
+        settings.on_format_tint_offset(|v| format_tint_offset(v).into());
+    }
+    {
         let app_weak = app.as_weak();
         // `chord` is the setting's, as the handler reads it; the
         // event's fields name the key pressed, the hold ending on
