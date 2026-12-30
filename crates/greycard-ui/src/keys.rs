@@ -1443,7 +1443,7 @@ pub(crate) fn parse(text: &str) -> Option<String> {
     let (key, says_shift) = match rest.to_ascii_lowercase().as_str() {
         "escape" => ("Esc".to_string(), true),
         "enter" => ("Return".to_string(), true),
-        "space" => ("Space".to_string(), false),
+        "space" => ("Space".to_string(), true),
         "←" => ("Left".to_string(), true),
         "→" => ("Right".to_string(), true),
         "↑" => ("Up".to_string(), true),
