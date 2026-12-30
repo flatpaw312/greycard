@@ -4,7 +4,7 @@
 import { PopMenu, PopItem } from "../kit/menu.slint";
 import { DropdownButton, MenuOption } from "../kit/dropdown.slint";
 import { Theme, LabelColumn } from "../theme.slint";
-import { Section, EditSlider, Steps, Toggle, PanelButton, Segmented, CurveEditor, Swatches, Typing } from "../controls.slint";
+import { Section, EditSlider, Steps, Toggle, PanelButton, Segmented, CurveEditor, Swatches, Typing, SpeedEditSettings } from "../controls.slint";
 import { WheelPoint, WheelGuide, WheelLink, GradeHarmony } from "../structs.slint";
 
 // The mixer's eight bands, red round to magenta, in words: what a
@@ -240,8 +240,8 @@ export component WhiteBalanceSection inherits Section {
         steps: root.offset ? Steps.mired : Steps.kelvin;
         value <=> root.temperature;
         text: root.offset
-            ? (root.shown-mired >= 0 ? "+" : "") + root.shown-mired + " mired"
-            : round(root.temperature) + " K";
+            ? SpeedEditSettings.format-mired(root.shown-mired)
+            : SpeedEditSettings.format-kelvin(root.temperature);
         changed(v) => {
             if (!root.local) { root.as-shot = false; }
             root.develop-changed();
@@ -260,9 +260,9 @@ export component WhiteBalanceSection inherits Section {
         step: 0.001;
         steps: Steps.thousandths;
         value <=> root.tint;
-        text: !root.offset ? "" + round(root.tint * 1000) / 1000
-            : root.shown-tint == 0 ? "+0.000"
-            : (root.shown-tint > 0 ? "+" : "") + root.shown-tint;
+        text: !root.offset
+            ? SpeedEditSettings.format-thousandths(root.tint)
+            : SpeedEditSettings.format-tint-offset(root.tint);
         changed(v) => {
             if (!root.local) { root.as-shot = false; }
             root.develop-changed();
@@ -319,14 +319,14 @@ export component ColorSection inherits Section {
         enabled: root.color-enabled;
         tinted: true;
         tint: root.spectrum;
-        minimum: -1;
-        maximum: 1;
-        default: 0;
-        step: 0.01;
+        minimum: SpeedEditSettings.vibrance.min;
+        maximum: SpeedEditSettings.vibrance.max;
+        default: SpeedEditSettings.vibrance.default;
+        step: SpeedEditSettings.vibrance.step;
         steps: Steps.percent;
         value <=> root.vibrance;
         scale: 100;
-        text: (root.vibrance >= 0 ? "+" : "") + round(root.vibrance * 100) + "%";
+        text: SpeedEditSettings.format-percent(root.vibrance);
         changed(v) => { root.view-changed(); }
     }
     saturation-slider := EditSlider {
@@ -334,14 +334,14 @@ export component ColorSection inherits Section {
         enabled: root.color-enabled;
         tinted: true;
         tint: root.spectrum;
-        minimum: -1;
-        maximum: 1;
-        default: 0;
-        step: 0.01;
+        minimum: SpeedEditSettings.saturation.min;
+        maximum: SpeedEditSettings.saturation.max;
+        default: SpeedEditSettings.saturation.default;
+        step: SpeedEditSettings.saturation.step;
         steps: Steps.percent;
         value <=> root.saturation;
         scale: 100;
-        text: (root.saturation >= 0 ? "+" : "") + round(root.saturation * 100) + "%";
+        text: SpeedEditSettings.format-percent(root.saturation);
         changed(v) => { root.view-changed(); }
     }
 }

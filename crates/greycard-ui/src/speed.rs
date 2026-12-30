@@ -67,6 +67,17 @@ struct Setting {
     reset: Option<fn(&App)>,
 }
 
+/// A setting's range read from the SpeedEditSettings global, so the
+/// hold and its slider read the same line (`globals.slint`).
+macro_rules! speed_range {
+    ($get:ident) => {
+        |a: &App| {
+            let s = a.global::<crate::SpeedEditSettings>().$get();
+            (s.min, s.max, s.step, s.default)
+        }
+    };
+}
+
 /// Light's, Color's, the white balance's, and the vignette's sliders.
 /// Shift and the letter, Capture One's own where its letter was free:
 /// its Q, W, and R are Exposure, Contrast, and Saturation, and those
@@ -85,7 +96,7 @@ const SETTINGS: &[Setting] = &[
     Setting {
         chord: "Shift+Q",
         name: marked::tr!("Exposure"),
-        range: |_| (-5.0, 5.0, 0.05, 0.0),
+        range: speed_range!(get_exposure),
         live: |_| true,
         get: |a| a.get_exposure(),
         set: |a, v| a.set_exposure(v),
@@ -97,7 +108,7 @@ const SETTINGS: &[Setting] = &[
     Setting {
         chord: "Shift+W",
         name: marked::tr!("Contrast"),
-        range: |_| (0.5, 2.0, 0.02, 1.0),
+        range: speed_range!(get_contrast),
         live: |_| true,
         get: |a| a.get_contrast(),
         set: |a, v| a.set_contrast(v),
@@ -109,7 +120,7 @@ const SETTINGS: &[Setting] = &[
     Setting {
         chord: "Shift+H",
         name: marked::tr!("Highlights"),
-        range: |_| (-2.0, 2.0, 0.05, 0.0),
+        range: speed_range!(get_highlights),
         live: |_| true,
         get: |a| a.get_highlights(),
         set: |a, v| a.set_highlights(v),
@@ -121,7 +132,7 @@ const SETTINGS: &[Setting] = &[
     Setting {
         chord: "speed-midtones",
         name: marked::tr!("Midtones"),
-        range: |_| (-2.0, 2.0, 0.05, 0.0),
+        range: speed_range!(get_midtones),
         live: |_| true,
         get: |a| a.get_midtones(),
         set: |a, v| a.set_midtones(v),
@@ -133,7 +144,7 @@ const SETTINGS: &[Setting] = &[
     Setting {
         chord: "Shift+N",
         name: marked::tr!("Shadows"),
-        range: |_| (-2.0, 2.0, 0.05, 0.0),
+        range: speed_range!(get_shadows),
         live: |_| true,
         get: |a| a.get_shadows(),
         set: |a, v| a.set_shadows(v),
@@ -145,7 +156,7 @@ const SETTINGS: &[Setting] = &[
     Setting {
         chord: "Shift+K",
         name: marked::tr!("Whites"),
-        range: |_| (-2.0, 2.0, 0.05, 0.0),
+        range: speed_range!(get_whites),
         live: |_| true,
         get: |a| a.get_whites(),
         set: |a, v| a.set_whites(v),
@@ -157,7 +168,7 @@ const SETTINGS: &[Setting] = &[
     Setting {
         chord: "Shift+B",
         name: marked::tr!("Blacks"),
-        range: |_| (-0.3, 0.3, 0.01, 0.0),
+        range: speed_range!(get_blacks),
         live: |_| true,
         get: |a| a.get_blacks(),
         set: |a, v| a.set_blacks(v),
@@ -169,7 +180,7 @@ const SETTINGS: &[Setting] = &[
     Setting {
         chord: "Shift+R",
         name: marked::tr!("Saturation"),
-        range: |_| (-1.0, 1.0, 0.01, 0.0),
+        range: speed_range!(get_saturation),
         live: |a| a.get_color_enabled(),
         get: |a| a.get_saturation(),
         set: |a, v| a.set_saturation(v),
@@ -181,7 +192,7 @@ const SETTINGS: &[Setting] = &[
     Setting {
         chord: "Shift+V",
         name: marked::tr!("Vibrance"),
-        range: |_| (-1.0, 1.0, 0.01, 0.0),
+        range: speed_range!(get_vibrance),
         live: |a| a.get_color_enabled(),
         get: |a| a.get_vibrance(),
         set: |a, v| a.set_vibrance(v),
@@ -217,7 +228,7 @@ const SETTINGS: &[Setting] = &[
     Setting {
         chord: "speed-vignette-amount",
         name: marked::tr!("Amount"),
-        range: |_| (-5.0, 5.0, 0.05, 0.0),
+        range: speed_range!(get_vignette_amount),
         live: |_| true,
         get: |a| a.get_vignette_amount(),
         set: |a, v| a.set_vignette_amount(v),
@@ -229,7 +240,7 @@ const SETTINGS: &[Setting] = &[
     Setting {
         chord: "speed-vignette-midpoint",
         name: marked::tr!("Midpoint"),
-        range: |_| (0.0, 1.0, 0.01, 0.5),
+        range: speed_range!(get_vignette_midpoint),
         live: |_| true,
         get: |a| a.get_vignette_midpoint(),
         set: |a, v| a.set_vignette_midpoint(v),
