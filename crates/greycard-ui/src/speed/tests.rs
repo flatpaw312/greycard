@@ -39,8 +39,9 @@ fn press_hold(app: &App, chord: &str) -> bool {
         None => (chord.to_lowercase(), false),
     };
     if has_shift {
-        app.window()
-            .dispatch_event(WindowEvent::KeyPressed { text: shift.clone() });
+        app.window().dispatch_event(WindowEvent::KeyPressed {
+            text: shift.clone(),
+        });
     }
     app.window()
         .dispatch_event(WindowEvent::KeyPressed { text: key.into() });
@@ -58,8 +59,9 @@ fn release_hold(app: &App, chord: &str) {
     app.window()
         .dispatch_event(WindowEvent::KeyReleased { text: key.into() });
     if has_shift {
-        app.window()
-            .dispatch_event(WindowEvent::KeyReleased { text: shift.clone() });
+        app.window().dispatch_event(WindowEvent::KeyReleased {
+            text: shift.clone(),
+        });
     }
 }
 
