@@ -89,7 +89,7 @@ const SETTINGS: &[Setting] = &[
         live: |_| true,
         get: |a| a.get_exposure(),
         set: |a, v| a.set_exposure(v),
-        said: |_, v| said_ev(v),
+        said: |_, v| format_ev(v),
         changed: |a| a.invoke_view_changed(),
         refreshed: |a| a.invoke_view_changed(),
         reset: None,
@@ -101,7 +101,7 @@ const SETTINGS: &[Setting] = &[
         live: |_| true,
         get: |a| a.get_contrast(),
         set: |a, v| a.set_contrast(v),
-        said: |_, v| said_ratio(v),
+        said: |_, v| format_ratio(v),
         changed: |a| a.invoke_view_changed(),
         refreshed: |a| a.invoke_view_changed(),
         reset: None,
@@ -113,7 +113,7 @@ const SETTINGS: &[Setting] = &[
         live: |_| true,
         get: |a| a.get_highlights(),
         set: |a, v| a.set_highlights(v),
-        said: |_, v| said_ev(v),
+        said: |_, v| format_ev(v),
         changed: |a| a.invoke_view_changed(),
         refreshed: |a| a.invoke_view_changed(),
         reset: None,
@@ -125,7 +125,7 @@ const SETTINGS: &[Setting] = &[
         live: |_| true,
         get: |a| a.get_midtones(),
         set: |a, v| a.set_midtones(v),
-        said: |_, v| said_ev(v),
+        said: |_, v| format_ev(v),
         changed: |a| a.invoke_view_changed(),
         refreshed: |a| a.invoke_view_changed(),
         reset: None,
@@ -137,7 +137,7 @@ const SETTINGS: &[Setting] = &[
         live: |_| true,
         get: |a| a.get_shadows(),
         set: |a, v| a.set_shadows(v),
-        said: |_, v| said_ev(v),
+        said: |_, v| format_ev(v),
         changed: |a| a.invoke_view_changed(),
         refreshed: |a| a.invoke_view_changed(),
         reset: None,
@@ -149,7 +149,7 @@ const SETTINGS: &[Setting] = &[
         live: |_| true,
         get: |a| a.get_whites(),
         set: |a, v| a.set_whites(v),
-        said: |_, v| said_ev(v),
+        said: |_, v| format_ev(v),
         changed: |a| a.invoke_view_changed(),
         refreshed: |a| a.invoke_view_changed(),
         reset: None,
@@ -161,7 +161,7 @@ const SETTINGS: &[Setting] = &[
         live: |_| true,
         get: |a| a.get_blacks(),
         set: |a, v| a.set_blacks(v),
-        said: |_, v| said_percent(v),
+        said: |_, v| format_percent(v),
         changed: |a| a.invoke_view_changed(),
         refreshed: |a| a.invoke_view_changed(),
         reset: None,
@@ -173,7 +173,7 @@ const SETTINGS: &[Setting] = &[
         live: |a| a.get_color_enabled(),
         get: |a| a.get_saturation(),
         set: |a, v| a.set_saturation(v),
-        said: |_, v| said_percent(v),
+        said: |_, v| format_percent(v),
         changed: |a| a.invoke_view_changed(),
         refreshed: |a| a.invoke_view_changed(),
         reset: None,
@@ -185,7 +185,7 @@ const SETTINGS: &[Setting] = &[
         live: |a| a.get_color_enabled(),
         get: |a| a.get_vibrance(),
         set: |a, v| a.set_vibrance(v),
-        said: |_, v| said_percent(v),
+        said: |_, v| format_percent(v),
         changed: |a| a.invoke_view_changed(),
         refreshed: |a| a.invoke_view_changed(),
         reset: None,
@@ -197,7 +197,7 @@ const SETTINGS: &[Setting] = &[
         live: |_| true,
         get: |a| a.get_temperature(),
         set: |a, v| a.set_temperature(v),
-        said: said_temperature,
+        said: format_temperature,
         changed: a_step_of_the_white_balance,
         refreshed: |a| a.invoke_develop_changed(),
         reset: Some(reset_temperature),
@@ -209,7 +209,7 @@ const SETTINGS: &[Setting] = &[
         live: |_| true,
         get: |a| a.get_tint(),
         set: |a, v| a.set_tint(v),
-        said: said_tint,
+        said: format_tint,
         changed: a_step_of_the_white_balance,
         refreshed: |a| a.invoke_develop_changed(),
         reset: Some(reset_tint),
@@ -221,7 +221,7 @@ const SETTINGS: &[Setting] = &[
         live: |_| true,
         get: |a| a.get_vignette_amount(),
         set: |a, v| a.set_vignette_amount(v),
-        said: |_, v| said_ev(v),
+        said: |_, v| format_ev(v),
         changed: a_step_of_the_vignette,
         refreshed: |a| a.invoke_view_changed(),
         reset: None,
@@ -233,7 +233,7 @@ const SETTINGS: &[Setting] = &[
         live: |_| true,
         get: |a| a.get_vignette_midpoint(),
         set: |a, v| a.set_vignette_midpoint(v),
-        said: |_, v| said_midpoint(v),
+        said: |_, v| format_percent_plain(v),
         changed: a_step_of_the_vignette,
         refreshed: |a| a.invoke_view_changed(),
         reset: None,
@@ -272,60 +272,86 @@ fn tint_range(a: &App) -> (f32, f32, f32, f32) {
     }
 }
 
-/// The value as the slider writes it: EV with its sign.
-fn said_ev(v: f32) -> String {
-    format!("{}{v:.2} EV", if v >= 0.0 { "+" } else { "" })
+/// The value as the slider writes it: EV with its sign, rounded to
+/// two places with trailing zeros stripped, as `round(v*100)/100`
+/// shows in slint (`edit.slint`).
+pub(crate) fn format_ev(v: f32) -> String {
+    let rounded = (v * 100.0).round() / 100.0;
+    format!("{}{} EV", if v >= 0.0 { "+" } else { "" }, rounded)
 }
 
-/// A ratio, as Contrast's slider writes it.
-fn said_ratio(v: f32) -> String {
-    format!("{v:.2}")
+/// A ratio, as Contrast's slider writes it: two places, trailing
+/// zeros stripped (`edit.slint`).
+pub(crate) fn format_ratio(v: f32) -> String {
+    let rounded = (v * 100.0).round() / 100.0;
+    format!("{}", rounded)
 }
 
 /// A percent with its sign, as Blacks', Saturation's, and Vibrance's
-/// sliders write it.
-fn said_percent(v: f32) -> String {
+/// sliders write it (`edit.slint`, `color.slint`).
+pub(crate) fn format_percent(v: f32) -> String {
     let p = (v * 100.0).round();
-    format!("{}{p}%", if p >= 0.0 { "+" } else { "" })
+    format!("{}{}%", if p >= 0.0 { "+" } else { "" }, p)
 }
 
-/// A kelvin, as the Temperature slider writes it on a raw.
-fn said_kelvin(v: f32) -> String {
+/// A kelvin, as the Temperature slider writes it on a raw
+/// (`color.slint`).
+pub(crate) fn format_kelvin(v: f32) -> String {
     format!("{} K", v.round())
+}
+
+/// The Temperature slider's mired words past the picture's own white:
+/// the sign, a minus zero shown as zero (`color.slint`).
+pub(crate) fn format_mired(v: f32) -> String {
+    let m = v.round();
+    let m = if m == 0.0 { 0.0 } else { m };
+    format!("{}{} mired", if m >= 0.0 { "+" } else { "" }, m)
 }
 
 /// The Temperature slider's words on this frame: a kelvin on a raw,
 /// mired with its sign past the picture's own white on one that is
-/// not, a minus zero shown as zero, as its slider shows it
-/// (`color.slint`).
-fn said_temperature(a: &App, v: f32) -> String {
+/// not (`color.slint`).
+pub(crate) fn format_temperature(a: &App, v: f32) -> String {
     if a.get_picture_open() {
-        let m = v.round();
-        let m = if m == 0.0 { 0.0 } else { m };
-        format!("{}{m} mired", if m >= 0.0 { "+" } else { "" })
+        format_mired(v)
     } else {
-        said_kelvin(v)
+        format_kelvin(v)
     }
 }
 
-/// A thousandth with its sign, as the Tint slider writes its offset.
-fn said_thousandths(v: f32) -> String {
-    format!("{}{v:.3}", if v >= 0.0 { "+" } else { "" })
+/// The Tint slider's words on a raw: the bare thousandth, trailing
+/// zeros stripped, no sign (`color.slint`).
+pub(crate) fn format_thousandths(v: f32) -> String {
+    let rounded = (v * 1000.0).round() / 1000.0;
+    format!("{}", rounded)
+}
+
+/// The Tint slider's words past the picture's own white: the Duv
+/// offset with its sign, zero shown as "+0.000" (`color.slint`).
+pub(crate) fn format_tint_offset(v: f32) -> String {
+    let t = (v * 1000.0).round();
+    if t == 0.0 {
+        "+0.000".to_string()
+    } else {
+        let shown = t / 1000.0;
+        format!("{}{}", if shown > 0.0 { "+" } else { "" }, shown)
+    }
 }
 
 /// The Tint slider's words on this frame: the bare thousandth on a
 /// raw, the Duv offset with its sign past the picture's own white on
-/// one that is not, as its slider writes them (`color.slint`).
-fn said_tint(a: &App, v: f32) -> String {
+/// one that is not (`color.slint`).
+pub(crate) fn format_tint(a: &App, v: f32) -> String {
     if a.get_picture_open() {
-        said_thousandths(v)
+        format_tint_offset(v)
     } else {
-        format!("{}", (v * 1000.0).round() / 1000.0)
+        format_thousandths(v)
     }
 }
 
-/// A percent with no sign, as the Midpoint slider writes it.
-fn said_midpoint(v: f32) -> String {
+/// A percent with no sign, as the Midpoint slider writes it
+/// (`edit.slint`).
+pub(crate) fn format_percent_plain(v: f32) -> String {
     format!("{}%", (v * 100.0).round())
 }
 
@@ -677,20 +703,26 @@ mod held_tests {
 
     #[test]
     fn the_value_is_written_as_its_slider_writes_it() {
-        assert_eq!(said_ev(0.35), "+0.35 EV");
-        assert_eq!(said_ev(-1.2), "-1.20 EV");
-        assert_eq!(said_ratio(1.24), "1.24");
-        assert_eq!(said_percent(0.15), "+15%");
-        assert_eq!(said_percent(-0.3), "-30%");
-        assert_eq!(said_percent(0.0), "+0%");
-        assert_eq!(said_kelvin(5500.0), "5500 K");
-        assert_eq!(said_kelvin(3025.4), "3025 K");
-        assert_eq!(said_thousandths(0.012), "+0.012");
-        assert_eq!(said_thousandths(-0.005), "-0.005");
-        assert_eq!(said_thousandths(0.0), "+0.000");
-        assert_eq!(said_midpoint(0.5), "50%");
-        assert_eq!(said_midpoint(0.0), "0%");
-        assert_eq!(said_midpoint(1.0), "100%");
+        assert_eq!(format_ev(0.35), "+0.35 EV");
+        assert_eq!(format_ev(-1.2), "-1.2 EV");
+        assert_eq!(format_ev(0.3), "+0.3 EV");
+        assert_eq!(format_ev(1.0), "+1 EV");
+        assert_eq!(format_ratio(1.24), "1.24");
+        assert_eq!(format_ratio(1.0), "1");
+        assert_eq!(format_percent(0.15), "+15%");
+        assert_eq!(format_percent(-0.3), "-30%");
+        assert_eq!(format_percent(0.0), "+0%");
+        assert_eq!(format_kelvin(5500.0), "5500 K");
+        assert_eq!(format_kelvin(3025.4), "3025 K");
+        assert_eq!(format_thousandths(0.012), "0.012");
+        assert_eq!(format_thousandths(-0.005), "-0.005");
+        assert_eq!(format_thousandths(0.0), "0");
+        assert_eq!(format_tint_offset(0.012), "+0.012");
+        assert_eq!(format_tint_offset(-0.005), "-0.005");
+        assert_eq!(format_tint_offset(0.0), "+0.000");
+        assert_eq!(format_percent_plain(0.5), "50%");
+        assert_eq!(format_percent_plain(0.0), "0%");
+        assert_eq!(format_percent_plain(1.0), "100%");
     }
 
     #[test]
