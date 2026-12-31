@@ -977,7 +977,6 @@ pub(crate) fn main() -> Result<std::process::ExitCode> {
     app.set_xmp_sidecars(state.borrow().window.xmp_sidecars);
     app.set_cull_move_on(state.borrow().culling.cull_move_on);
     app.set_rating_key_clears(state.borrow().culling.rating_key_clears);
-    app.set_speed_wait(crate::speed::wait_kept(remembered.speed_wait_ms));
     crate::window_fit::menu_bar::show_kept(&app, remembered.menu_bar_shown);
     // The browser's list under the filter asked for, the files it
     // hides left out of the strip and the grid; and the chips, which
@@ -2931,7 +2930,6 @@ fn merged(
         fill_choice,
         ui_scale,
         keys,
-        speed_wait_ms,
         settings_category,
         theme,
         scroll_bars,
@@ -3044,7 +3042,6 @@ fn merged(
     settings.fill_choice = fill_choice;
     settings.ui_scale = ui_scale;
     settings.keys = keys;
-    settings.speed_wait_ms = speed_wait_ms;
     settings.settings_category = settings_category;
     settings.theme = theme;
     settings.scroll_bars = scroll_bars;
@@ -3543,9 +3540,6 @@ pub(crate) fn remember(app: &App) -> settings::Settings {
         ui_scale_system: 0.0,
         // Written as a key is bound in the Settings sheet.
         keys: Default::default(),
-        // Written as the Settings sheet's Speed Edit slider is moved;
-        // the caller keeps the file's.
-        speed_wait_ms: 500,
         // Written as the Settings sheet's category is chosen.
         settings_category: String::new(),
         // Written as the Settings sheet's theme is chosen.

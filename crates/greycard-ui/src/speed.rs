@@ -3,31 +3,26 @@
 //!
 //! The window's keys arm it (`speed-held` in greycard-slint's
 //! `ui/app.slint`): the chord the keys table binds to the setting
-//! ([`crate::keys`]), named by its default wherever it is rebound,
-//! and the arm answers whether the hold is on, for a setting whose
-//! section is switched off arms nothing. The viewport sends the
-//! wheel's and the drag's steps as `speed-stepped`, and the arrows
-//! the key handler sends the same way. Each step writes the panel
-//! property the setting's slider is bound to and asks the viewport
-//! to preview it, as a slider's own change does (`view-changed`),
-//! and the value is told under the picture on the status line. The
-//! hold is a slider's for the history ([`crate::SliderHold`]):
-//! nothing records while the key is down, and the rest when it goes
-//! up, started over by the release, records the whole hold as one
-//! step, as a slider let go is one. Space puts the value back as the
-//! slider's own reset does, the white balance's the camera's As
-//! shot; Esc returns what it was, and what the steps turned beside
-//! it, As shot and the vignette's switch; a frame changed under the
-//! hold drops it, as a slider's hold is dropped there
-//! (`browser::open`).
+//! ([`crate::keys`]), named by its default wherever it is rebound.
+//! The viewport sends the wheel's and the drag's steps as
+//! `speed-stepped`, and the arrows the key handler sends the same
+//! way. Each step writes the panel property the setting's slider is
+//! bound to and asks the viewport to preview it, as a slider's own
+//! change does (`view-changed`), and the value is told under the
+//! picture on the status line. The hold is a slider's for the
+//! history ([`crate::SliderHold`]): nothing records while the key is
+//! down, and the rest when it goes up, started over by the release,
+//! records the whole hold as one step, as a slider let go is one.
+//! Space puts the value back as the slider's own reset does; Esc
+//! returns what it was; a frame changed under the hold drops it, as
+//! a slider's hold is dropped there (`browser::open`).
 
 use std::cell::RefCell;
-use std::rc::Rc;
 
 use slint::ComponentHandle;
 
 use crate::i18n::text;
-use crate::{App, Shared, marked};
+use crate::{App, marked};
 
 /// A setting a held key adjusts.
 struct Setting {
@@ -38,14 +33,9 @@ struct Setting {
     name: &'static str,
     /// The slider's own on this frame: the range, the step of the
     /// wheel and the arrows, and the default Space puts back where
-    /// the slider's reset is its default's. The white balance's is
-    /// the frame's own: kelvin and Duv on a raw, mired and Duv past
-    /// the picture's own white on one that is not (`color.slint`).
+    /// the slider's reset is its default's.
     range: fn(&App) -> (f32, f32, f32, f32),
     /// Whether the slider takes a hand: its section switched on.
-    /// Color's are dead under the section's switch, as their sliders
-    /// are; the vignette's a step reaches past, as its own change
-    /// turns the switch on.
     live: fn(&App) -> bool,
     /// The panel property the slider is bound to.
     get: fn(&App) -> f32,
@@ -53,17 +43,11 @@ struct Setting {
     /// The value as the slider writes it on this frame.
     said: fn(&App, f32) -> String,
     /// What the setting's own slider's change does: the preview
-    /// asked, and the white balance's its own besides (As shot off
-    /// and the develop asked, as its sliders ask in `color.slint`).
+    /// asked.
     changed: fn(&App),
-    /// What a cancel asks once the value and what the steps turned
-    /// are back: the develop for the white balance, the view for the
-    /// rest. Not the change, which would turn As shot off again as
-    /// the sliders' own does.
+    /// What a cancel asks once the value is back: the view.
     refreshed: fn(&App),
-    /// The slider's own reset where it is not the default's: the
-    /// white balance's is the camera's As shot, its double-click's
-    /// (`wb-slider-reset`), and nothing without a camera white.
+    /// The slider's own reset where it is not the default's.
     reset: Option<fn(&App)>,
 }
 
@@ -78,20 +62,9 @@ macro_rules! speed_range {
     };
 }
 
-/// Light's, Color's, the white balance's, and the vignette's sliders.
-/// Shift and the letter, Capture One's own where its letter was free:
-/// its Q, W, and R are Exposure, Contrast, and Saturation, and those
-/// letters here are Retouch, the white balance dropper, and Crop.
-/// Midtones, Temperature, Tint, and the vignette's two ship on no key
-/// (their chords here are their actions' names, read wherever the user
-/// binds them): the letters Capture One has for the white balance
-/// taken, and Midtones' own the mask's. The white balance's steps are its global sliders'
-/// own on the kelvin and Duv, or on a picture that is not a raw mired
-/// and Duv past its own white, and Space puts back what its sliders'
-/// resets do: the camera's As shot for the white balance, the default
-/// for the rest. The vignette's are their sliders' own, and a step
-/// turns the section on, whose sliders cannot be moved under its
-/// switch off; Esc turns it back off.
+/// Light's sliders. Shift and the letter, Capture One's own where
+/// its letter was free: its Q and W are Exposure and Contrast, and
+/// those letters here are Retouch and the white balance dropper.
 const SETTINGS: &[Setting] = &[
     Setting {
         chord: "Shift+Q",
@@ -118,7 +91,7 @@ const SETTINGS: &[Setting] = &[
         reset: None,
     },
     Setting {
-        chord: "Shift+H",
+        chord: "Shift+A",
         name: marked::tr!("Highlights"),
         range: speed_range!(get_highlights),
         live: |_| true,
@@ -130,7 +103,7 @@ const SETTINGS: &[Setting] = &[
         reset: None,
     },
     Setting {
-        chord: "speed-midtones",
+        chord: "Shift+G",
         name: marked::tr!("Midtones"),
         range: speed_range!(get_midtones),
         live: |_| true,
@@ -142,7 +115,7 @@ const SETTINGS: &[Setting] = &[
         reset: None,
     },
     Setting {
-        chord: "Shift+N",
+        chord: "Shift+C",
         name: marked::tr!("Shadows"),
         range: speed_range!(get_shadows),
         live: |_| true,
@@ -154,7 +127,7 @@ const SETTINGS: &[Setting] = &[
         reset: None,
     },
     Setting {
-        chord: "Shift+K",
+        chord: "Shift+D",
         name: marked::tr!("Whites"),
         range: speed_range!(get_whites),
         live: |_| true,
@@ -166,7 +139,7 @@ const SETTINGS: &[Setting] = &[
         reset: None,
     },
     Setting {
-        chord: "Shift+B",
+        chord: "Shift+T",
         name: marked::tr!("Blacks"),
         range: speed_range!(get_blacks),
         live: |_| true,
@@ -177,111 +150,7 @@ const SETTINGS: &[Setting] = &[
         refreshed: |a| a.invoke_view_changed(),
         reset: None,
     },
-    Setting {
-        chord: "Shift+R",
-        name: marked::tr!("Saturation"),
-        range: speed_range!(get_saturation),
-        live: |a| a.get_color_enabled(),
-        get: |a| a.get_saturation(),
-        set: |a, v| a.set_saturation(v),
-        said: |_, v| format_percent(v),
-        changed: |a| a.invoke_view_changed(),
-        refreshed: |a| a.invoke_view_changed(),
-        reset: None,
-    },
-    Setting {
-        chord: "Shift+V",
-        name: marked::tr!("Vibrance"),
-        range: speed_range!(get_vibrance),
-        live: |a| a.get_color_enabled(),
-        get: |a| a.get_vibrance(),
-        set: |a, v| a.set_vibrance(v),
-        said: |_, v| format_percent(v),
-        changed: |a| a.invoke_view_changed(),
-        refreshed: |a| a.invoke_view_changed(),
-        reset: None,
-    },
-    Setting {
-        chord: "speed-temperature",
-        name: marked::tr!("Temperature"),
-        range: temperature_range,
-        live: |_| true,
-        get: |a| a.get_temperature(),
-        set: |a, v| a.set_temperature(v),
-        said: format_temperature,
-        changed: a_step_of_the_white_balance,
-        refreshed: |a| a.invoke_develop_changed(),
-        reset: Some(reset_temperature),
-    },
-    Setting {
-        chord: "speed-tint",
-        name: marked::tr!("Tint"),
-        range: tint_range,
-        live: |_| true,
-        get: |a| a.get_tint(),
-        set: |a, v| a.set_tint(v),
-        said: format_tint,
-        changed: a_step_of_the_white_balance,
-        refreshed: |a| a.invoke_develop_changed(),
-        reset: Some(reset_tint),
-    },
-    Setting {
-        chord: "speed-vignette-amount",
-        name: marked::tr!("Amount"),
-        range: speed_range!(get_vignette_amount),
-        live: |_| true,
-        get: |a| a.get_vignette_amount(),
-        set: |a, v| a.set_vignette_amount(v),
-        said: |_, v| format_ev(v),
-        changed: a_step_of_the_vignette,
-        refreshed: |a| a.invoke_view_changed(),
-        reset: None,
-    },
-    Setting {
-        chord: "speed-vignette-midpoint",
-        name: marked::tr!("Midpoint"),
-        range: speed_range!(get_vignette_midpoint),
-        live: |_| true,
-        get: |a| a.get_vignette_midpoint(),
-        set: |a, v| a.set_vignette_midpoint(v),
-        said: |_, v| format_percent_plain(v),
-        changed: a_step_of_the_vignette,
-        refreshed: |a| a.invoke_view_changed(),
-        reset: None,
-    },
 ];
-
-/// The Temperature slider's own on this frame: kelvins on a raw, and
-/// mired past the picture's own white on one that is not (a JPEG, a
-/// TIFF), whose white balance is an offset, its range the picture's
-/// own (`color.slint`).
-fn temperature_range(a: &App) -> (f32, f32, f32, f32) {
-    if a.get_picture_open() {
-        (
-            a.get_picture_mired_min(),
-            a.get_picture_mired_max(),
-            1.0,
-            0.0,
-        )
-    } else {
-        (2000.0, 12000.0, 50.0, 5500.0)
-    }
-}
-
-/// The Tint slider's own on this frame: the Duv offset's range the
-/// picture's own the same way.
-fn tint_range(a: &App) -> (f32, f32, f32, f32) {
-    if a.get_picture_open() {
-        (
-            a.get_picture_tint_min(),
-            a.get_picture_tint_max(),
-            0.001,
-            0.0,
-        )
-    } else {
-        (-0.05, 0.05, 0.001, 0.0)
-    }
-}
 
 /// The value as the slider writes it: EV with its sign, rounded to
 /// two places with trailing zeros stripped, as `round(v*100)/100`
@@ -298,105 +167,15 @@ pub(crate) fn format_ratio(v: f32) -> String {
     format!("{}", rounded)
 }
 
-/// A percent with its sign, as Blacks', Saturation's, and Vibrance's
-/// sliders write it (`edit.slint`, `color.slint`).
+/// A percent with its sign, as Blacks' slider writes it
+/// (`edit.slint`).
 pub(crate) fn format_percent(v: f32) -> String {
     let p = (v * 100.0).round();
     format!("{}{}%", if p >= 0.0 { "+" } else { "" }, p)
 }
 
-/// A kelvin, as the Temperature slider writes it on a raw
-/// (`color.slint`).
-pub(crate) fn format_kelvin(v: f32) -> String {
-    format!("{} K", v.round())
-}
-
-/// The Temperature slider's mired words past the picture's own white:
-/// the sign, a minus zero shown as zero (`color.slint`).
-pub(crate) fn format_mired(v: f32) -> String {
-    let m = v.round();
-    let m = if m == 0.0 { 0.0 } else { m };
-    format!("{}{} mired", if m >= 0.0 { "+" } else { "" }, m)
-}
-
-/// The Temperature slider's words on this frame: a kelvin on a raw,
-/// mired with its sign past the picture's own white on one that is
-/// not (`color.slint`).
-pub(crate) fn format_temperature(a: &App, v: f32) -> String {
-    if a.get_picture_open() {
-        format_mired(v)
-    } else {
-        format_kelvin(v)
-    }
-}
-
-/// The Tint slider's words on a raw: the bare thousandth, trailing
-/// zeros stripped, no sign (`color.slint`).
-pub(crate) fn format_thousandths(v: f32) -> String {
-    let rounded = (v * 1000.0).round() / 1000.0;
-    format!("{}", rounded)
-}
-
-/// The Tint slider's words past the picture's own white: the Duv
-/// offset with its sign, zero shown as "+0.000" (`color.slint`).
-pub(crate) fn format_tint_offset(v: f32) -> String {
-    let t = (v * 1000.0).round();
-    if t == 0.0 {
-        "+0.000".to_string()
-    } else {
-        let shown = t / 1000.0;
-        format!("{}{}", if shown > 0.0 { "+" } else { "" }, shown)
-    }
-}
-
-/// The Tint slider's words on this frame: the bare thousandth on a
-/// raw, the Duv offset with its sign past the picture's own white on
-/// one that is not (`color.slint`).
-pub(crate) fn format_tint(a: &App, v: f32) -> String {
-    if a.get_picture_open() {
-        format_tint_offset(v)
-    } else {
-        format_thousandths(v)
-    }
-}
-
-/// A percent with no sign, as the Midpoint slider writes it
-/// (`edit.slint`).
-pub(crate) fn format_percent_plain(v: f32) -> String {
-    format!("{}%", (v * 100.0).round())
-}
-
-/// The Temperature slider's reset: the camera's As shot, that slider
-/// alone, as its double-click is.
-fn reset_temperature(a: &App) {
-    a.invoke_wb_slider_reset("temperature".into());
-}
-
-/// The Tint slider's, the same.
-fn reset_tint(a: &App) {
-    a.invoke_wb_slider_reset("tint".into());
-}
-
-/// What the white balance sliders' own change is: As shot off and the
-/// develop asked, not the view alone, for a new white is a develop
-/// and not a view's transform (`color.slint`).
-fn a_step_of_the_white_balance(app: &App) {
-    app.set_as_shot(false);
-    app.invoke_develop_changed();
-}
-
-/// What the vignette sliders' own change is: the preview asked, and
-/// the section on, for a hold reaches past the switch its sliders
-/// cannot be moved under (`edit.slint`).
-fn a_step_of_the_vignette(app: &App) {
-    app.set_vignette_enabled(true);
-    app.invoke_view_changed();
-}
-
 /// The hold: the setting's place in [`SETTINGS`], the value it had
-/// when the key went down, whether the hold has moved it, and what
-/// the steps may have turned beside the value, for a cancel to put
-/// back: the white balance's As shot, the vignette's switch.
+/// when the key went down, and whether the hold has moved it.
 struct Held {
     at: usize,
     /// The chord as the key table names the pressed key, whatever
@@ -405,8 +184,6 @@ struct Held {
     pressed: String,
     was: f32,
     moved: bool,
-    as_shot: bool,
-    vignette_on: bool,
 }
 
 thread_local! {
@@ -470,8 +247,7 @@ fn key_released(held: &str, chord: &str, text: &str, shift: bool) -> bool {
 }
 
 /// Put the held setting back as its slider's own reset does, told and
-/// previewed: the default, or the white balance's the camera's As
-/// shot, and nothing there without a camera white.
+/// previewed: the default.
 fn defaulted(app: &App) {
     let Some(at) = HELD.with(|h| h.borrow().as_ref().map(|h| h.at)) else {
         return;
@@ -519,33 +295,6 @@ pub(crate) fn hold_dropped(app: &App) {
     app.global::<crate::SliderHold>().set_held(false);
 }
 
-/// How long a plain key held is waited out before it is the hold's
-/// and not the key's own action's, in milliseconds: the Settings
-/// sheet's Editing slider's range, held to as the setting is read
-/// (`wait_kept`). The wait's step and default live with the slider
-/// (`app.slint`) and the settings file's own default.
-pub(crate) const WAIT_MIN: f32 = 100.0;
-pub(crate) const WAIT_MAX: f32 = 1500.0;
-
-/// The wait as the settings file keeps it, held to the slider's
-/// range as it is read: a hand edit past either end is the end's.
-pub(crate) fn wait_kept(kept: u32) -> f32 {
-    (kept as f32).clamp(WAIT_MIN, WAIT_MAX)
-}
-
-/// The Settings sheet's Speed Edit wait, kept as the slider moves
-/// (`panel::prefs::keep`), as the sheet's switches are.
-pub(crate) fn install_wait(app: &App, state: &Rc<Shared>) {
-    let (app_weak, state) = (app.as_weak(), state.clone());
-    app.on_speed_wait_changed(move || {
-        let Some(app) = app_weak.upgrade() else {
-            return;
-        };
-        let wait = app.get_speed_wait().round() as u32;
-        crate::panel::prefs::keep(&state.borrow(), |s| s.speed_wait_ms = wait);
-    });
-}
-
 /// The Speed Edit callbacks, wanted by every window, a test's bare
 /// one too.
 pub(crate) fn install(app: &App) {
@@ -557,11 +306,6 @@ pub(crate) fn install(app: &App) {
         settings.on_format_ev(|v| format_ev(v).into());
         settings.on_format_ratio(|v| format_ratio(v).into());
         settings.on_format_percent(|v| format_percent(v).into());
-        settings.on_format_percent_plain(|v| format_percent_plain(v).into());
-        settings.on_format_kelvin(|v| format_kelvin(v).into());
-        settings.on_format_mired(|v| format_mired(v).into());
-        settings.on_format_thousandths(|v| format_thousandths(v).into());
-        settings.on_format_tint_offset(|v| format_tint_offset(v).into());
     }
     {
         let app_weak = app.as_weak();
@@ -589,8 +333,6 @@ pub(crate) fn install(app: &App) {
                     pressed: crate::keys::name(&text, ctrl, shift, alt, meta),
                     was: (s.get)(&app),
                     moved: false,
-                    as_shot: app.get_as_shot(),
-                    vignette_on: app.get_vignette_enabled(),
                 })
             });
             // The hold is a slider's: nothing records until the key
@@ -676,11 +418,8 @@ pub(crate) fn install(app: &App) {
     }
     {
         // Esc lets the change go: the value returns to what it was
-        // when the key went down, and what the steps turned beside
-        // it too, the white balance's As shot and the vignette's
-        // switch. The rest records nothing, the value back where it
-        // was, or the develop it owes if the picture on screen has
-        // moved.
+        // when the key went down. The rest records nothing, the
+        // value back where it was.
         let app_weak = app.as_weak();
         app.on_speed_canceled(move || {
             let Some(app) = app_weak.upgrade() else {
@@ -691,8 +430,6 @@ pub(crate) fn install(app: &App) {
                 let s = &SETTINGS[h.at];
                 (s.set)(&app, h.was);
                 if h.moved {
-                    app.set_as_shot(h.as_shot);
-                    app.set_vignette_enabled(h.vignette_on);
                     tell(&app, s);
                     (s.refreshed)(&app);
                 }
@@ -730,13 +467,6 @@ mod held_tests {
     }
 
     #[test]
-    fn the_wait_kept_is_held_to_its_range() {
-        assert_eq!(wait_kept(0), WAIT_MIN, "a hand edit below the slider");
-        assert_eq!(wait_kept(500), 500.0, "the default as it stands");
-        assert_eq!(wait_kept(u32::MAX), WAIT_MAX, "a hand edit above it");
-    }
-
-    #[test]
     fn the_value_is_written_as_its_slider_writes_it() {
         assert_eq!(format_ev(0.35), "+0.35 EV");
         assert_eq!(format_ev(-1.2), "-1.2 EV");
@@ -747,17 +477,6 @@ mod held_tests {
         assert_eq!(format_percent(0.15), "+15%");
         assert_eq!(format_percent(-0.3), "-30%");
         assert_eq!(format_percent(0.0), "+0%");
-        assert_eq!(format_kelvin(5500.0), "5500 K");
-        assert_eq!(format_kelvin(3025.4), "3025 K");
-        assert_eq!(format_thousandths(0.012), "0.012");
-        assert_eq!(format_thousandths(-0.005), "-0.005");
-        assert_eq!(format_thousandths(0.0), "0");
-        assert_eq!(format_tint_offset(0.012), "+0.012");
-        assert_eq!(format_tint_offset(-0.005), "-0.005");
-        assert_eq!(format_tint_offset(0.0), "+0.000");
-        assert_eq!(format_percent_plain(0.5), "50%");
-        assert_eq!(format_percent_plain(0.0), "0%");
-        assert_eq!(format_percent_plain(1.0), "100%");
     }
 
     #[test]

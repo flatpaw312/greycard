@@ -737,25 +737,25 @@ export component VignetteSection inherits Section {
     // Named so the tests find it.
     amount := EditSlider {
         label: @tr("Amount");
-        minimum: SpeedEditSettings.vignette-amount.min;
-        maximum: SpeedEditSettings.vignette-amount.max;
-        default: SpeedEditSettings.vignette-amount.default;
-        step: SpeedEditSettings.vignette-amount.step;
+        minimum: -5;
+        maximum: 5;
+        default: 0;
+        step: 0.05;
         steps: Steps.exposure;
         value <=> root.vignette-amount;
-        text: SpeedEditSettings.format-ev(root.vignette-amount);
+        text: (root.vignette-amount >= 0 ? "+" : "") + round(root.vignette-amount * 100) / 100 + " EV";
         changed(v) => { root.view-changed(); }
     }
     midpoint-slider := EditSlider {
         label: @tr("Midpoint");
-        minimum: SpeedEditSettings.vignette-midpoint.min;
-        maximum: SpeedEditSettings.vignette-midpoint.max;
-        default: SpeedEditSettings.vignette-midpoint.default;
-        step: SpeedEditSettings.vignette-midpoint.step;
+        minimum: 0;
+        maximum: 1;
+        default: 0.5;
+        step: 0.01;
         steps: Steps.percent;
         value <=> root.vignette-midpoint;
         scale: 100;
-        text: SpeedEditSettings.format-percent-plain(root.vignette-midpoint);
+        text: round(root.vignette-midpoint * 100) + "%";
         changed(v) => { root.view-changed(); }
     }
     feather-slider := EditSlider {

@@ -1290,7 +1290,6 @@ pub(crate) fn install_callbacks(app: &App, state: Rc<Shared>, worker: Rc<Worker>
     entry::install(app);
     keys::install(app);
     speed::install(app);
-    speed::install_wait(app, &state);
     sidebars::show(app);
     keys::install_sheet(app, &state);
     window_fit::full_screen::install(app);
