@@ -416,3 +416,32 @@ fn the_arrows_step_the_hold_under_the_shift_of_its_chord() {
     }
     app.invoke_speed_released();
 }
+
+/// The told value goes off the status line on its own after a
+/// moment, and a line something else wrote is left alone.
+#[test]
+fn the_told_value_leaves_the_status_line_on_its_own() {
+    let app = crate::testing::window(1);
+    install(&app);
+    arm(&app, "Shift+Q");
+    app.invoke_speed_stepped(1.0);
+    assert_eq!(app.get_status(), "Exposure +0.05 EV");
+    // Before the time is up, the line still says the value.
+    i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(1500));
+    slint::platform::update_timers_and_animations();
+    assert_eq!(app.get_status(), "Exposure +0.05 EV");
+    // Past it, the line is taken off.
+    i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(600));
+    slint::platform::update_timers_and_animations();
+    assert_eq!(app.get_status(), "");
+    // A line something else wrote is not taken off: another word on
+    // the line before the timer fires stays.
+    arm(&app, "Shift+Q");
+    app.invoke_speed_stepped(1.0);
+    assert_eq!(app.get_status(), "Exposure +0.1 EV");
+    app.set_status("developing...".into());
+    i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(2500));
+    slint::platform::update_timers_and_animations();
+    assert_eq!(app.get_status(), "developing...");
+    app.invoke_speed_released();
+}

@@ -18,6 +18,7 @@
 //! a slider's hold is dropped there (`browser::open`).
 
 use std::cell::RefCell;
+use std::time::Duration;
 
 use slint::ComponentHandle;
 
@@ -188,6 +189,8 @@ struct Held {
 
 thread_local! {
     static HELD: RefCell<Option<Held>> = const { RefCell::new(None) };
+    /// The timer that takes the told value off the status line.
+    static TELL_TIMER: RefCell<Option<slint::Timer>> = const { RefCell::new(None) };
 }
 
 /// The setting the chord names, by its place in [`SETTINGS`].
@@ -195,11 +198,33 @@ fn at(chord: &str) -> Option<usize> {
     SETTINGS.iter().position(|s| s.chord == chord)
 }
 
+/// How long the told value stays on the status line after the last
+/// step, then taken off unless something else has written on it.
+const TELL_UP: Duration = Duration::from_secs(2);
+
 /// Tell the value under the picture, on the status line, named and
-/// written as its slider writes it.
+/// written as its slider writes it. The line is taken off again
+/// after a moment, so the value does not stand there for good.
 fn tell(app: &App, s: &Setting) {
     let v = (s.get)(app);
-    app.set_status(format!("{} {}", text(s.name), (s.said)(app, v)).into());
+    let words = format!("{} {}", text(s.name), (s.said)(app, v));
+    app.set_status(words.clone().into());
+    TELL_TIMER.with(|t| {
+        let mut slot = t.borrow_mut();
+        if let Some(timer) = slot.take() {
+            timer.stop();
+        }
+        let app_weak = app.as_weak();
+        let timer = slint::Timer::default();
+        timer.start(slint::TimerMode::SingleShot, TELL_UP, move || {
+            if let Some(app) = app_weak.upgrade()
+                && app.get_status() == words
+            {
+                app.set_status("".into());
+            }
+        });
+        *slot = Some(timer);
+    });
 }
 
 /// A step of the held setting: moved, told, and previewed as a
