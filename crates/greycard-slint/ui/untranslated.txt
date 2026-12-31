@@ -75,6 +75,7 @@
 # Units.
 " EV"
 " K"
+" ms"
 " px"
 "px"
 "x"
