@@ -473,10 +473,11 @@ export component App inherits Window {
     /// Ctrl+V, or the menu's Paste settings: the sheet, over the
     /// selection.
     callback paste-asked();
-    /// A culling key over the browser: its chord (a flag's is P, X, or
-    /// U, whatever was pressed, "Shift+" on it when held), and true when
-    /// it meant something. Rust reads the key, applies it to the whole
-    /// selection and writes the sidecars; the badges follow.
+    /// A culling key over the browser: its default chord, whatever was
+    /// pressed (a rating's 0 to 5, a label's 6 to 9, a flag's P, X, or
+    /// U, "Shift+" on it when held), and true when it meant something.
+    /// Rust reads the key, applies it to the whole selection and writes
+    /// the sidecars; the badges follow.
     callback meta-key(string) -> bool;
     /// The frame's own quarter turns, clockwise: the camera's
     /// orientation tag put right. Not an edit, so undo, the history
@@ -2304,7 +2305,12 @@ export component App inherits Window {
     in property <bool> film-scanned: false;
     in-out property <float> film-exposure: 0;
     in-out property <float> film-halation: 1;
+    // The film's grain, its luma's alone where it is split from the
+    // chroma's, and nothing of the second on a print of one color.
     in-out property <float> film-grain: 1;
+    in-out property <bool> film-grain-split: false;
+    in-out property <float> film-grain-chroma: 1;
+    in property <bool> film-one-color: false;
     in-out property <string> film-filter: "none";
     in-out property <string> film-format: "35mm";
     in-out property <bool> output-sharpen-enabled: true;
@@ -5351,9 +5357,11 @@ export component App inherits Window {
     }
     // Frame › Rating: the stars the item names, as the frame menu's
     // Rating sets them, never the toggle a rating key can be. The rest
-    // is what the key does: the keys handed back, the Original put away.
+    // is what the key does: the keys handed back, the Original put away,
+    // a held shortcut's repeats let go by.
     function menu-stars(stars: int) {
         keys.focus();
+        if (root.menu-chord-repeat("" + stars)) { return; }
         if (root.original-on) { root.original-off(); }
         root.menu-meta("rating", stars);
         root.bar-refresh();
@@ -5680,11 +5688,15 @@ export component App inherits Window {
                 enabled: root.bar-frame;
                 MenuItem {
                     title: @tr("No stars");
+                    shortcut: root.menu-key("0", root.keys-rev, root.menu-live);
                     activated => { root.menu-stars(0); }
                 }
                 for n in [1, 2, 3, 4, 5]: MenuItem {
                     // Menu bar: Frame › Rating, a number of stars
                     title: @tr("{n} star" | "{n} stars" % n);
+                    // None while the key can clear: the menu would take
+                    // the chord and only ever set the stars.
+                    shortcut: root.menu-key(root.rating-key-clears ? "" : "" + n, root.keys-rev, root.menu-live);
                     activated => { root.menu-stars(n); }
                 }
             }
@@ -5717,7 +5729,13 @@ export component App inherits Window {
                 enabled: root.bar-frame;
                 for name[n] in [@tr("None"), @tr("Red"), @tr("Yellow"), @tr("Green"), @tr("Blue"), @tr("Purple")]: MenuItem {
                     title: name;
-                    activated => { root.menu-meta("label", n); keys.focus(); }
+                    // Red to blue are the keys 6 to 9, and go the key's
+                    // way: a held shortcut labels once.
+                    shortcut: root.menu-key(n >= 1 && n <= 4 ? "" + (n + 5) : "", root.keys-rev, root.menu-live);
+                    activated => {
+                        if (n >= 1 && n <= 4) { root.menu-chord("" + (n + 5), false); }
+                        else { root.menu-meta("label", n); keys.focus(); }
+                    }
                 }
             }
             MenuItem {
@@ -8714,6 +8732,9 @@ export component App inherits Window {
                                     film-exposure <=> root.film-exposure;
                                     film-halation <=> root.film-halation;
                                     film-grain <=> root.film-grain;
+                                    film-grain-split <=> root.film-grain-split;
+                                    film-grain-chroma <=> root.film-grain-chroma;
+                                    film-one-color: root.film-one-color;
                                     film-filter <=> root.film-filter;
                                     film-format <=> root.film-format;
                                     develop-changed => { root.develop-changed(); }
@@ -8779,7 +8800,9 @@ export component App inherits Window {
                                     // Its fold is a mask's Grain's too.
                                     opened-alone => { root.alone-with-masks(); }
                                     // The film's own grain stands in for it.
-                                    superseded: root.film-acting && round(root.film-grain * 100) > 0;
+                                    superseded: root.film-acting && (round(root.film-grain * 100) > 0
+                                        || (root.film-grain-split && !root.film-one-color
+                                            && round(root.film-grain-chroma * 100) > 0));
                                     grain-enabled <=> root.grain-enabled;
                                     collapsed-grain <=> root.collapsed-grain;
                                     grain-amount <=> root.grain-amount;

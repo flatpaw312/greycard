@@ -1089,6 +1089,11 @@ Turn on the switch at the title, then choose:
 - **Grain** (0 to 200%, default 100%): how strong the grain is, twice as
   strong at 200%. It softens the finest detail a little as it comes in.
   Check it at 1:1.
+- **Split grain**: gives the grain's brightness and its color a slider
+  each, **Luma** and **Chroma**. The picture stays as it was until you
+  move one. Off again, **Luma**'s amount is the whole grain's and
+  **Chroma**'s is dropped. Black and white film or paper has no color in
+  its grain, so there the switch and **Chroma** are dimmed.
 
 At 0% each is off. Above it, each takes the place of the **HALATION** or
 **GRAIN** section on the Effects tab, which rests.

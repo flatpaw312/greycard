@@ -1,7 +1,7 @@
 //! The denoisers' graph made over for ONNX Runtime's WebGPU provider,
 //! as the file is opened: the same arithmetic on the same weights, in an
 //! order and a shape that provider runs quicker
-//! (`docs/notes/the-denoisers-graph-on-webgpu.md` has the
+//! (`docs/notes/1169-the-denoisers-graph-on-webgpu.md` has the
 //! measurements). The file in the store is not touched, and the other
 //! providers open it as it is.
 //!

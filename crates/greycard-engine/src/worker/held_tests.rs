@@ -683,7 +683,7 @@ fn a_session_under_a_film_shows_what_a_fresh_open_does() {
     };
     type Change = fn(&mut Edit);
     // Whether the scene the film prints is another one.
-    let changes: [(&str, bool, Change); 29] = [
+    let changes: [(&str, bool, Change); 30] = [
         ("Exposure", false, |e| e.light.exposure = 0.7),
         ("Contrast", false, |e| e.light.tone.contrast = 0.4),
         ("Highlights", false, |e| e.light.tone.highlights = -0.6),
@@ -692,6 +692,9 @@ fn a_session_under_a_film_shows_what_a_fresh_open_does() {
             e.film.filter = greycard_edit::LensFilter::Red
         }),
         ("the film's grain", false, |e| e.film.grain_amount = 0.4),
+        ("the color of the film's grain", false, |e| {
+            e.film.grain_color_amount = Some(0.2)
+        }),
         ("the film's halation", false, |e| {
             e.film.halation_amount = 0.5
         }),
