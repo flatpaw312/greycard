@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use crate::tr;
 use greycard_edit::geometry::{
     self, Aspect, Crop, FULL_STRENGTH, FourRefused, Geometry, Guide, GuideStroke, GuideTool,
-    Guides, Handle, MAX_ANGLE, MAX_DESQUEEZE, MAX_SHEAR, MAX_STRETCH, MAX_TILT,
+    GuidedFour, Guides, Handle, MAX_ANGLE, MAX_DESQUEEZE, MAX_SHEAR, MAX_STRETCH, MAX_TILT,
 };
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
@@ -800,7 +800,7 @@ fn auto_perspective(state: &Rc<Shared>, app: &App) {
     );
 }
 
-/// Auto Vertical's press: as Auto perspective's, but only the upright
+/// Auto vertical's press: as Auto perspective's, but only the upright
 /// family's point is applied, the level lines left as they are.
 fn auto_perspective_vertical(state: &Rc<Shared>, app: &App) {
     search(
@@ -1028,7 +1028,7 @@ fn perspective_apply(
     perspective_apply_impl(state, app, read, found, false);
 }
 
-/// Auto Vertical's landing: as Auto perspective's, but the level
+/// Auto vertical's landing: as Auto perspective's, but the level
 /// family's point is dropped before the geometry is set, so only the
 /// turn and the vertical tilt move.
 fn perspective_apply_vertical(
@@ -1106,7 +1106,16 @@ fn perspective_apply_impl(
         )
     };
     let now = read_geometry(app);
-    // Vertical only: drop the point `auto_perspective` would read as
+    // Whether the upright family's point was found, before the level
+    // family's is dropped: `auto_perspective` reads `along_x` as the
+    // upright family on an odd number of quarter turns and `along_y`
+    // on an even one.
+    let upright_found = if now.turns % 2 == 1 {
+        along_x.is_some()
+    } else {
+        along_y.is_some()
+    };
+    // Auto vertical: drop the point `auto_perspective` would read as
     // the level family's. It reads `along_y` as level on an odd number
     // of quarter turns and `along_x` on an even one.
     let (along_x, along_y) = if vertical_only {
@@ -1120,12 +1129,35 @@ fn perspective_apply_impl(
     };
     let Some(got) = now.auto_perspective(along_x, along_y, sw, sh) else {
         tracing::info!("auto perspective: no family of lines meets at a point ({found:?})");
-        app.set_status(
-            // Perspective section: Auto found nothing to set the perspective by
-            tr!("perspective not set: no long straight lines found; trace them with Four lines")
+        if vertical_only && !upright_found {
+            app.set_status(
+                // Perspective section: Auto vertical found no upright lines to set the perspective by
+                tr!("perspective not set: no upright lines found; trace them with Verticals")
+                    .into(),
+            );
+        } else {
+            app.set_status(
+                // Perspective section: Auto found nothing to set the perspective by
+                tr!(
+                    "perspective not set: no long straight lines found; trace them with Four lines"
+                )
                 .into(),
-        );
+            );
+        }
         return;
+    };
+    // Auto vertical keeps the horizontal tilt and the shear as they
+    // are: only the turn and the vertical tilt are set from the
+    // upright lines.
+    let got = if vertical_only {
+        GuidedFour {
+            angle: got.angle,
+            vertical: got.vertical,
+            horizontal: now.horizontal,
+            shear: now.shear,
+        }
+    } else {
+        got
     };
     tracing::info!(
         "auto perspective: {got:?} from {} level and {} upright lines{}",
@@ -1860,7 +1892,7 @@ pub(crate) fn install(app: &App, state: &Rc<Shared>, worker: &Rc<Worker>) {
             auto_perspective(&state, &app);
         });
     }
-    // Auto Vertical: the upright lines alone, the level lines left as
+    // Auto vertical: the upright lines alone, the level lines left as
     // they are.
     {
         let (state, app_weak) = (state.clone(), app.as_weak());

@@ -499,7 +499,7 @@ export component PerspectiveSection inherits Section {
     /// The Auto button: the turn, the tilts, and the shear set from the
     /// picture's own straight lines.
     callback perspective-auto();
-    /// The Auto Vertical button: the turn and the vertical tilt set
+    /// The Auto vertical button: the turn and the vertical tilt set
     /// from the picture's upright lines alone, the level lines left
     /// as they are.
     callback perspective-auto-vertical();
@@ -522,7 +522,7 @@ export component PerspectiveSection inherits Section {
                 }
             }
             PanelButton {
-                // Perspective section: set only the vertical tilt from the picture's upright lines
+                // Perspective section: sets vertical tilt from upright lines
                 text: @tr("Auto vertical");
                 clicked => {
                     root.level-mode = false;

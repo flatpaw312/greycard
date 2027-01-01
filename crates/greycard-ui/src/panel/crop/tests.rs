@@ -3035,7 +3035,7 @@ fn auto_perspective_stands_a_facade_up() {
     );
 }
 
-/// Auto Vertical reads only the picture's upright lines: a facade's
+/// Auto vertical reads only the picture's upright lines: a facade's
 /// uprights and courses drawn through a turn of 2 and a vertical tilt
 /// of 12 stand true again, the level lines left as they are. A picture
 /// with no upright lines sets nothing and says so.
@@ -3125,6 +3125,213 @@ fn auto_vertical_stands_the_uprights_up() {
         "{}",
         app.get_status()
     );
+}
+
+/// Auto vertical with a horizontal tilt in the picture: the uprights
+/// stand up, the level lines' tilt is left as the panel has it.
+#[test]
+fn auto_vertical_leaves_the_horizontal_tilt() {
+    let app = window(1);
+    let (state, _worker) = crate::testing::state_for(&app, crate::testing::folder(1));
+    app.invoke_select(0);
+    let (w, h) = (600usize, 400usize);
+    {
+        let mut st = state.borrow_mut();
+        st.develop.source_size = (w as u32, h as u32);
+        st.develop.shown_size = (w as u32, h as u32);
+        st.develop.shown_turn = Some((0, crate::panel::edit::current_turn(&st)));
+    }
+    // Both tilts lean the facade: the uprights by 12, the courses by 8.
+    let leaning = greycard_edit::geometry::Geometry {
+        angle: 2.0,
+        vertical: 12.0,
+        horizontal: 8.0,
+        ..Default::default()
+    };
+    let (fw, fh) = (w as f32, h as f32);
+    let mut lines = Vec::new();
+    for x in [90.0, 210.0, 390.0, 510.0] {
+        lines.push([(x, 20.0), (x, 380.0)]);
+    }
+    for y in [60.0, 200.0, 340.0] {
+        lines.push([(20.0, y), (580.0, y)]);
+    }
+    let lines: Vec<[(f32, f32); 2]> = lines
+        .iter()
+        .map(|l| l.map(|p| leaning.to_source(p, fw, fh)))
+        .collect();
+    let picture: Vec<[f32; 3]> = (0..w * h)
+        .map(|i| {
+            let (x, y) = ((i % w) as f32, (i / w) as f32);
+            let mut v = 0.6f32;
+            for [(x0, y0), (x1, y1)] in &lines {
+                let (dx, dy) = (x1 - x0, y1 - y0);
+                let t = (((x - x0) * dx + (y - y0) * dy) / (dx * dx + dy * dy)).clamp(0.0, 1.0);
+                let d = (x - x0 - t * dx).hypot(y - y0 - t * dy);
+                v -= 0.5 / (1.0 + ((d - 1.5) / 0.4).exp());
+            }
+            [v.max(0.02); 3]
+        })
+        .collect();
+    let wait = || {
+        i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(
+            crate::panel::edit::SAVE_MS + 100,
+        ))
+    };
+    wait();
+    super::STRAIGHTEN_PICTURE.with(|p| *p.borrow_mut() = Some((picture, w)));
+    app.invoke_perspective_auto_vertical();
+    wait();
+    // The uprights are corrected; the horizontal tilt stays at the
+    // panel's own, none yet.
+    assert!(
+        (app.get_geo_angle() - 2.0).abs() < 0.3,
+        "{}",
+        app.get_geo_angle()
+    );
+    assert!(
+        (app.get_geo_vertical() - 12.0).abs() < 0.3,
+        "{}",
+        app.get_geo_vertical()
+    );
+    assert_eq!(app.get_geo_horizontal(), 0.0, "the horizontal untouched");
+    assert_eq!(app.get_geo_shear(), 0.0, "the shear untouched");
+    let _ = state;
+}
+
+/// Auto vertical keeps a horizontal tilt set by hand: the panel's
+/// horizontal and shear are not reset to fresh values.
+#[test]
+fn auto_vertical_keeps_the_hand_set_horizontal() {
+    let app = window(1);
+    let (state, _worker) = crate::testing::state_for(&app, crate::testing::folder(1));
+    app.invoke_select(0);
+    let (w, h) = (600usize, 400usize);
+    {
+        let mut st = state.borrow_mut();
+        st.develop.source_size = (w as u32, h as u32);
+        st.develop.shown_size = (w as u32, h as u32);
+        st.develop.shown_turn = Some((0, crate::panel::edit::current_turn(&st)));
+    }
+    // A horizontal tilt and a shear set by hand before the press.
+    app.set_geo_horizontal(5.0);
+    app.set_geo_shear(3.0);
+    let leaning = greycard_edit::geometry::Geometry {
+        angle: 2.0,
+        vertical: 12.0,
+        ..Default::default()
+    };
+    let (fw, fh) = (w as f32, h as f32);
+    let mut lines = Vec::new();
+    for x in [90.0, 210.0, 390.0, 510.0] {
+        lines.push([(x, 20.0), (x, 380.0)]);
+    }
+    for y in [60.0, 200.0, 340.0] {
+        lines.push([(20.0, y), (580.0, y)]);
+    }
+    let lines: Vec<[(f32, f32); 2]> = lines
+        .iter()
+        .map(|l| l.map(|p| leaning.to_source(p, fw, fh)))
+        .collect();
+    let picture: Vec<[f32; 3]> = (0..w * h)
+        .map(|i| {
+            let (x, y) = ((i % w) as f32, (i / w) as f32);
+            let mut v = 0.6f32;
+            for [(x0, y0), (x1, y1)] in &lines {
+                let (dx, dy) = (x1 - x0, y1 - y0);
+                let t = (((x - x0) * dx + (y - y0) * dy) / (dx * dx + dy * dy)).clamp(0.0, 1.0);
+                let d = (x - x0 - t * dx).hypot(y - y0 - t * dy);
+                v -= 0.5 / (1.0 + ((d - 1.5) / 0.4).exp());
+            }
+            [v.max(0.02); 3]
+        })
+        .collect();
+    let wait = || {
+        i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(
+            crate::panel::edit::SAVE_MS + 100,
+        ))
+    };
+    wait();
+    super::STRAIGHTEN_PICTURE.with(|p| *p.borrow_mut() = Some((picture, w)));
+    app.invoke_perspective_auto_vertical();
+    wait();
+    assert!(
+        (app.get_geo_vertical() - 12.0).abs() < 0.3,
+        "{}",
+        app.get_geo_vertical()
+    );
+    assert_eq!(
+        app.get_geo_horizontal(),
+        5.0,
+        "the hand-set horizontal kept"
+    );
+    assert_eq!(app.get_geo_shear(), 3.0, "the hand-set shear kept");
+    let _ = state;
+}
+
+/// Auto vertical on a frame turned by 90 degrees: the quarter turn
+/// swaps which family runs along which axis, and the uprights still
+/// stand up.
+#[test]
+fn auto_vertical_on_a_turned_frame() {
+    let app = window(1);
+    let (state, _worker) = crate::testing::state_for(&app, crate::testing::folder(1));
+    app.invoke_select(0);
+    let (w, h) = (600usize, 400usize);
+    {
+        let mut st = state.borrow_mut();
+        st.develop.source_size = (w as u32, h as u32);
+        st.develop.shown_size = (w as u32, h as u32);
+        st.develop.shown_turn = Some((0, crate::panel::edit::current_turn(&st)));
+    }
+    // Turn the frame a quarter turn first.
+    app.set_geo_angle(90.0);
+    let leaning = greycard_edit::geometry::Geometry {
+        angle: 2.0,
+        vertical: 12.0,
+        ..Default::default()
+    };
+    let (fw, fh) = (w as f32, h as f32);
+    let mut lines = Vec::new();
+    for x in [90.0, 210.0, 390.0, 510.0] {
+        lines.push([(x, 20.0), (x, 380.0)]);
+    }
+    for y in [60.0, 200.0, 340.0] {
+        lines.push([(20.0, y), (580.0, y)]);
+    }
+    let lines: Vec<[(f32, f32); 2]> = lines
+        .iter()
+        .map(|l| l.map(|p| leaning.to_source(p, fw, fh)))
+        .collect();
+    let picture: Vec<[f32; 3]> = (0..w * h)
+        .map(|i| {
+            let (x, y) = ((i % w) as f32, (i / w) as f32);
+            let mut v = 0.6f32;
+            for [(x0, y0), (x1, y1)] in &lines {
+                let (dx, dy) = (x1 - x0, y1 - y0);
+                let t = (((x - x0) * dx + (y - y0) * dy) / (dx * dx + dy * dy)).clamp(0.0, 1.0);
+                let d = (x - x0 - t * dx).hypot(y - y0 - t * dy);
+                v -= 0.5 / (1.0 + ((d - 1.5) / 0.4).exp());
+            }
+            [v.max(0.02); 3]
+        })
+        .collect();
+    let wait = || {
+        i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(
+            crate::panel::edit::SAVE_MS + 100,
+        ))
+    };
+    wait();
+    super::STRAIGHTEN_PICTURE.with(|p| *p.borrow_mut() = Some((picture, w)));
+    app.invoke_perspective_auto_vertical();
+    wait();
+    // The uprights are corrected whatever the quarter turn.
+    assert!(
+        (app.get_geo_vertical() - 12.0).abs() < 0.3,
+        "vertical: {}",
+        app.get_geo_vertical()
+    );
+    let _ = state;
 }
 
 /// A crop the view's whole width has its side handles at the view's
