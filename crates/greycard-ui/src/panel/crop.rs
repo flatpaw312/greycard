@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use crate::tr;
 use greycard_edit::geometry::{
     self, Aspect, Crop, FULL_STRENGTH, FourRefused, Geometry, Guide, GuideStroke, GuideTool,
-    GuidedFour, Guides, Handle, MAX_ANGLE, MAX_DESQUEEZE, MAX_SHEAR, MAX_STRETCH, MAX_TILT,
+    Guides, Handle, MAX_ANGLE, MAX_DESQUEEZE, MAX_SHEAR, MAX_STRETCH, MAX_TILT,
 };
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
@@ -1127,7 +1127,7 @@ fn perspective_apply_impl(
     } else {
         (along_x, along_y)
     };
-    let Some(got) = now.auto_perspective(along_x, along_y, sw, sh) else {
+    let Some(got) = now.auto_perspective(along_x, along_y, sw, sh, vertical_only) else {
         tracing::info!("auto perspective: no family of lines meets at a point ({found:?})");
         if vertical_only && !upright_found {
             app.set_status(
@@ -1145,19 +1145,6 @@ fn perspective_apply_impl(
             );
         }
         return;
-    };
-    // Auto vertical keeps the horizontal tilt and the shear as they
-    // are: only the turn and the vertical tilt are set from the
-    // upright lines.
-    let got = if vertical_only {
-        GuidedFour {
-            angle: got.angle,
-            vertical: got.vertical,
-            horizontal: now.horizontal,
-            shear: now.shear,
-        }
-    } else {
-        got
     };
     tracing::info!(
         "auto perspective: {got:?} from {} level and {} upright lines{}",

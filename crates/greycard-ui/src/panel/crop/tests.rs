@@ -3199,8 +3199,9 @@ fn auto_vertical_leaves_the_horizontal_tilt() {
     let _ = state;
 }
 
-/// Auto vertical keeps a horizontal tilt set by hand: the panel's
-/// horizontal and shear are not reset to fresh values.
+/// Auto vertical keeps a horizontal tilt and a shear set by hand: the
+/// panel's horizontal and shear are not reset, and the solve is worked
+/// out with them in place, so the uprights really stand.
 #[test]
 fn auto_vertical_keeps_the_hand_set_horizontal() {
     let app = window(1);
@@ -3216,9 +3217,13 @@ fn auto_vertical_keeps_the_hand_set_horizontal() {
     // A horizontal tilt and a shear set by hand before the press.
     app.set_geo_horizontal(5.0);
     app.set_geo_shear(3.0);
+    // The source lines carry all four: the hand-set horizontal and
+    // shear, and the angle and vertical tilt Auto vertical should find.
     let leaning = greycard_edit::geometry::Geometry {
         angle: 2.0,
         vertical: 12.0,
+        horizontal: 5.0,
+        shear: 3.0,
         ..Default::default()
     };
     let (fw, fh) = (w as f32, h as f32);
@@ -3256,6 +3261,11 @@ fn auto_vertical_keeps_the_hand_set_horizontal() {
     app.invoke_perspective_auto_vertical();
     wait();
     assert!(
+        (app.get_geo_angle() - 2.0).abs() < 0.3,
+        "{}",
+        app.get_geo_angle()
+    );
+    assert!(
         (app.get_geo_vertical() - 12.0).abs() < 0.3,
         "{}",
         app.get_geo_vertical()
@@ -3284,20 +3294,23 @@ fn auto_vertical_on_a_turned_frame() {
         st.develop.shown_size = (w as u32, h as u32);
         st.develop.shown_turn = Some((0, crate::panel::edit::current_turn(&st)));
     }
-    // Turn the frame a quarter turn first.
-    app.set_geo_angle(90.0);
+    // Turn the frame a quarter turn first: the fine angle stops at 45,
+    // so a 90-degree turn is the quarter turns, not the fine angle.
+    app.set_geo_turns(1);
     let leaning = greycard_edit::geometry::Geometry {
+        turns: 1,
         angle: 2.0,
         vertical: 12.0,
         ..Default::default()
     };
     let (fw, fh) = (w as f32, h as f32);
+    // The plane is on its side under a quarter turn: 400 wide, 600 tall.
     let mut lines = Vec::new();
-    for x in [90.0, 210.0, 390.0, 510.0] {
-        lines.push([(x, 20.0), (x, 380.0)]);
+    for x in [60.0, 140.0, 260.0, 340.0] {
+        lines.push([(x, 20.0), (x, 580.0)]);
     }
-    for y in [60.0, 200.0, 340.0] {
-        lines.push([(20.0, y), (580.0, y)]);
+    for y in [90.0, 300.0, 510.0] {
+        lines.push([(20.0, y), (380.0, y)]);
     }
     let lines: Vec<[(f32, f32); 2]> = lines
         .iter()
